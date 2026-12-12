@@ -1,0 +1,209 @@
+"""从存活元素里还原"器件 / 引脚 / 网络"。
+
+这一层只做事实还原，不做判断。所有统计都返回值，方便 CLI 打印、也方便测试断言。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from .esch2 import Document
+from .project import Project
+
+
+@dataclass(slots=True)
+class Pin:
+    number: str
+    name: str
+    net: str | None = None
+
+
+@dataclass(slots=True)
+class Component:
+    designator: str
+    device: str
+    footprint: str
+    doc_uuid: str
+    element_id: str
+    pins: list[Pin] = field(default_factory=list)
+    attrs: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class DoctorReport:
+    docs: int
+    live_elements: int
+    components: int
+    components_with_designator: int
+    distinct_nets: int
+    net_parent_kinds: dict[str, int]
+    connector_candidates: int
+    notes: list[str] = field(default_factory=list)
+
+
+_DEVICE_ATTR = ("Device", "Name")
+_CONNECTOR_HINTS = ("PZ", "PH", "XH", "ZH", "HDR", "HEADER", "CONN", "TYPE-C", "USB", "FPC", "排针", "排母", "座")
+_UUID_RE = re.compile(r"^[0-9a-f]{16}$")
+
+
+def _json_field(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    if value.strip() in ("", "None", "null", "[]", "{}"):
+        return ""
+    try:
+        parsed = json.loads(value)
+        if isinstance(parsed, dict):
+            return str(parsed.get("name") or "")
+    except json.JSONDecodeError:
+        return value
+    return ""
+
+
+def _json_obj(value: Any) -> dict[str, Any]:
+    if not isinstance(value, str) or value.strip() in ("", "None", "null"):
+        return {}
+    try:
+        parsed = json.loads(value)
+        if isinstance(parsed, dict):
+            return parsed
+    except json.JSONDecodeError:
+        return {}
+    return {}
+
+
+def _device_name(attrs: dict[str, str], device_names: dict[str, str]) -> str:
+    """器件名：DeviceName.uuid / Device 属性 uuid → DEVICE 文档标题；再退到型号与品类。"""
+    for key in ("DeviceName",):
+        uuid = str(_json_obj(attrs.get(key)).get("uuid") or "")
+        if uuid and uuid in device_names:
+            return device_names[uuid]
+    device_uuid = str(attrs.get("Device") or "").strip()
+    if device_uuid and device_uuid in device_names:
+        return device_names[device_uuid]
+    named = _json_field(attrs.get("DeviceName")) or _json_field(attrs.get("Name"))
+    if named and not named.startswith("="):
+        return named
+    return str(attrs.get("Manufacturer Part") or attrs.get("LCSC Part Name") or attrs.get("Type") or device_uuid)
+
+
+def build_components(doc: Document, device_names: dict[str, str] | None = None,
+                     footprint_names: dict[str, str] | None = None) -> list[Component]:
+    """页面文档里的元件实例：COMPONENT + 挂在它身上的 ATTR。"""
+    device_names = device_names or {}
+    footprint_names = footprint_names or {}
+    out: list[Component] = []
+    for eid, body in doc.by_type("COMPONENT"):
+        body_attrs = {str(k): ("" if v is None else str(v)) for k, v in (body.get("attrs") or {}).items()}
+        page_attrs = {
+            str(k): ("" if v is None else str(v))
+            for k, v in ((b.get("key"), b.get("value")) for _, b in doc.attrs_of(eid))
+            if k
+        }
+        attrs = {**body_attrs, **page_attrs}
+        designator = str(attrs.get("Designator") or "").strip()
+        device = _device_name(attrs, device_names)
+        fp_uuid = str(_json_obj(attrs.get("FootprintName")).get("uuid") or "")
+        footprint = footprint_names.get(fp_uuid, "") or _json_field(attrs.get("FootprintName")) or str(
+            attrs.get("Supplier Footprint") or attrs.get("Footprint") or ""
+        )
+        out.append(
+            Component(
+                designator=designator,
+                device=device,
+                footprint=footprint,
+                doc_uuid=doc.uuid,
+                element_id=eid,
+                attrs=attrs,
+            )
+        )
+    return out
+
+
+def net_labels(doc: Document) -> list[tuple[str, str]]:
+    """(挂载点 id, 网络名)。挂载点可能是引脚、导线或网络标签。"""
+    out: list[tuple[str, str]] = []
+    for eid, body in doc.by_type("ATTR"):
+        if body.get("key") != "NET":
+            continue
+        value = str(body.get("value") or "").strip()
+        if value:
+            out.append((str(body.get("parentId") or ""), value))
+    return out
+
+
+def attach_pins(doc: Document, components: list[Component]) -> None:
+    """把 Pin Name / Pin Number 挂到元件上；NET 直挂引脚的尝试也在这里。"""
+    by_element = {c.element_id: c for c in components}
+    for eid, body in doc.by_type("ATTR"):
+        parent = str(body.get("parentId") or "")
+        key = body.get("key")
+        if key not in ("Pin Name", "Pin Number", "NET"):
+            continue
+        owner = by_element.get(parent)
+        if owner is None:
+            continue
+        # parent 指向引脚（简化路径）：同 id 的 PIN 元素
+        pin_el = doc.elements.get(str(body.get("id") or ""))
+        if pin_el is None:
+            continue
+        pin_type, pin_body = pin_el
+        if pin_type != "PIN":
+            continue
+        idx = len(owner.pins)
+        if idx >= 0:
+            owner.pins.append(Pin(number="", name="", net=None))
+
+
+def is_connector(component: Component) -> bool:
+    hay = " ".join(
+        str(component.attrs.get(k, "")) for k in ("Type", "LCSC Part Name", "Description", "Device")
+    )
+    hay = f"{hay} {component.device} {component.footprint}".upper()
+    return any(h in hay for h in _CONNECTOR_HINTS)
+
+
+def doctor(project: Project) -> DoctorReport:
+    docs_all: list[Document] = []
+    for sheet in project.sheets():
+        if sheet.path is not None:
+            from .esch2 import parse_documents  # 延迟导入，避免循环
+
+            docs_all.extend(parse_documents(sheet.path))
+
+    components: list[Component] = []
+    net_owner_kind: dict[str, int] = {}
+    nets: set[str] = set()
+
+    device_names = {d.uuid: d.title for d in docs_all if d.doc_type == "DEVICE" and d.title}
+    footprint_names = {d.uuid: d.title for d in docs_all if d.doc_type == "FOOTPRINT" and d.title}
+
+    for doc in docs_all:
+        components.extend(build_components(doc, device_names, footprint_names))
+        for parent_id, value in net_labels(doc):
+            nets.add(value)
+            kind = doc.elements.get(parent_id, ("(missing)", {}))[0]
+            net_owner_kind[kind] = net_owner_kind.get(kind, 0) + 1
+
+    page_components = [c for c in components if c.designator]
+    connectors = [c for c in page_components if is_connector(c)]
+
+    notes = []
+    if not docs_all:
+        notes.append("没有解析到任何原理图页，检查 profile.sheets 与 sch/ 目录是否对应")
+    if page_components and not nets:
+        notes.append("元件已还原但没有网络名，说明网络挂在几何元素上，需要几何连通解算")
+
+    return DoctorReport(
+        docs=len(docs_all),
+        live_elements=sum(len(d.elements) for d in docs_all),
+        components=len(components),
+        components_with_designator=len(page_components),
+        distinct_nets=len(nets),
+        net_parent_kinds=dict(sorted(net_owner_kind.items(), key=lambda kv: -kv[1])),
+        connector_candidates=len(connectors),
+        notes=notes,
+    )
