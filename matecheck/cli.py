@@ -10,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import analyze, project
+from . import analyze, project, spec
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -40,6 +40,25 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_spec(args: argparse.Namespace) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    proj = project.load(Path(args.path))
+    specs, issues = spec.build_specs(proj)
+    if args.connector:
+        specs = [s for s in specs if s.designator.upper() == args.connector.upper()]
+        if not specs:
+            print(f"没找到连接器 {args.connector}")
+            return 2
+    text = spec.render_markdown(specs, issues)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"已写入 {args.out}（{len(specs)} 个连接器）")
+    else:
+        print(text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="matecheck", description="板对板对接检查")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -47,6 +66,12 @@ def main(argv: list[str] | None = None) -> int:
     p_doctor = sub.add_parser("doctor", help="自检：工程能还原出什么")
     p_doctor.add_argument("path", help="工程目录或 .eprj3 文件")
     p_doctor.set_defaults(func=cmd_doctor)
+
+    p_spec = sub.add_parser("spec", help="导出连接器接口规格书")
+    p_spec.add_argument("path", help="工程目录或 .eprj3 文件")
+    p_spec.add_argument("--connector", "-c", help="只看某个位号，如 J1")
+    p_spec.add_argument("--out", "-o", help="写入 Markdown 文件")
+    p_spec.set_defaults(func=cmd_spec)
 
     args = parser.parse_args(argv)
     return int(args.func(args))

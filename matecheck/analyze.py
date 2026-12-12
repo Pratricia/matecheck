@@ -159,11 +159,15 @@ def attach_pins(doc: Document, components: list[Component]) -> None:
 
 
 def is_connector(component: Component) -> bool:
-    hay = " ".join(
-        str(component.attrs.get(k, "")) for k in ("Type", "LCSC Part Name", "Description", "Device")
+    """只看结构线索，不看 Description（MCU 描述里也常出现 USB 字样，会误报）。"""
+    kind = f"{component.attrs.get('Type', '')} {component.attrs.get('LCSC Part Name', '')}".upper()
+    if any(h in kind for h in ("排针", "排母", "连接器", "简牛", "端子", "插座", "FPC", "TYPE-C", "USB-C")):
+        return True
+    name = f"{component.device} {component.footprint}".upper()
+    return any(
+        h in name
+        for h in ("PZ2.54", "PH2.0", "XH2.54", "ZH1.5", "HDR-", "HEADER", "TYPE-C", "USB-C", "FPC")
     )
-    hay = f"{hay} {component.device} {component.footprint}".upper()
-    return any(h in hay for h in _CONNECTOR_HINTS)
 
 
 def doctor(project: Project) -> DoctorReport:

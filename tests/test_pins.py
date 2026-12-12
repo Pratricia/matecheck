@@ -1,0 +1,73 @@
+"""引脚→网络：坐标变换与导线匹配的单元测试（不依赖真实工程）。"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from matecheck.esch2 import parse_documents
+from matecheck.pins import collect_wire_nets, net_at, resolve_pins
+
+
+def _line(rec_type: str, rid: str, body: dict | None) -> str:
+    head = json.dumps({"type": rec_type, "ticket": 1, "id": rid}, ensure_ascii=False)
+    payload = json.dumps(body, ensure_ascii=False) if body is not None else ""
+    return f"{head}||{payload}|"
+
+
+def _doc(uuid: str, doc_type: str) -> str:
+    return _line("DOCHEAD", "x", {"uuid": uuid, "docType": doc_type})
+
+
+def _build(tmp_path: Path) -> tuple:
+    lines = [
+        _doc("sym1", "SYMBOL"),
+        _line("META", "m", {"title": "R"}),
+        _line("PIN", "p1", {"x": -20, "y": 0, "length": 10, "rotation": 0}),
+        _line("ATTR", "a1", {"key": "Pin Number", "value": "1", "parentId": "p1"}),
+        _line("PIN", "p2", {"x": 20, "y": 0, "length": 10, "rotation": 180}),
+        _line("ATTR", "a2", {"key": "Pin Number", "value": "2", "parentId": "p2"}),
+        _doc("page1", "SCH_PAGE"),
+        _line("COMPONENT", "c1", {"x": 100, "y": 100, "rotation": 0, "isMirror": False}),
+        _line("ATTR", "a3", {"key": "Symbol", "value": "sym1", "parentId": "c1"}),
+        _line("ATTR", "a4", {"key": "Designator", "value": "J1", "parentId": "c1"}),
+        _line("WIRE", "w1", {"zIndex": 1}),
+        _line("ATTR", "a5", {"key": "NET", "value": "VBUS", "parentId": "w1"}),
+        _line("LINE", "l1", {"startX": 80, "startY": 100, "endX": 60, "endY": 100, "lineGroup": "w1"}),
+    ]
+    path = tmp_path / "P1.esch2"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    docs = parse_documents(path)
+    page = next(d for d in docs if d.doc_type == "SCH_PAGE")
+    sym = next(d for d in docs if d.doc_type == "SYMBOL")
+    return page, {sym.uuid: sym}
+
+
+def test_wire_net_collected(tmp_path: Path) -> None:
+    page, _ = _build(tmp_path)
+    wires = collect_wire_nets(page)
+    assert len(wires) == 1
+    assert wires[0].net == "VBUS"
+    assert (80.0, 100.0) in wires[0].points
+
+
+def test_pin_on_wire_endpoint_gets_net(tmp_path: Path) -> None:
+    page, syms = _build(tmp_path)
+    pins, issues = resolve_pins(page, syms)
+    resolved = pins["c1"]
+    by_number = {p.number: p for p in resolved}
+    # 器件放在 (100,100)，左侧引脚在 (80,100)，正好是导线端点
+    assert by_number["1"].net == "VBUS"
+    assert by_number["1"].landed is True
+    # 右侧引脚没有导线
+    assert by_number["2"].net is None
+    assert by_number["2"].landed is False
+    assert issues == []
+
+
+def test_net_lookup_tolerance() -> None:
+    from matecheck.pins import WireNet
+
+    wires = [WireNet(net="GND", points=[(10.0, 10.0)])]
+    assert net_at(wires, 10.3, 10.2) == "GND"
+    assert net_at(wires, 12.0, 10.0) is None
