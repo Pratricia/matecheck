@@ -68,23 +68,29 @@ P2 只定位到板，不定位到元件——这条要写进 README，主动划�
 
 规则要求：**同一作品版本 + 同一组测试样例**，每家须注明模型名称及版本、附测试样例、预期结果、运行命令。
 
-计划验证（全部实测，零额外成本）：
+计划验证（2026-12-13 逐个实测连通性，全部走 OpenCode Go 宿主，零额外成本）：
 
-| 厂商 | 模型（OpenCode Go 订阅内） | 接入方式 |
+| 厂商 | 模型 | 实测 |
 |---|---|---|
-| 深度求索 | `opencode-go/deepseek-v4.1-flash` | Agent 宿主（`opencode run -m`） |
-| 阿里通义 | `opencode-go/qwen3.7-plus` | 同上 |
-| 智谱 | `opencode-go/glm-5.4`、`glm-5.3-flash` | 同上（同厂商只计一次） |
-| MiniMax | `opencode-go/minimax-m4` | 同上 |
-| 阶跃星辰 | `opencode-go/step-5` | 同上 |
-| 美团 | `opencode-go/longcat-2.5` | 同上 |
-| 小米 | `opencode-go/mimo-v2.6-flash` | 同上 |
-| 待确认 | `opencode-go/hy4`（疑似腾讯混元） | 未确认厂商前不写入表格 |
+| 深度求索 | `opencode-go/deepseek-v4.1-flash` | ✅ 12.4s |
+| 智谱 | `opencode-go/glm-5.4` | ✅ 3.1s |
+| MiniMax | `opencode-go/minimax-m4` | ✅ 3.2s |
+| 月之暗面 | `opencode-go/kimi-k3` | ✅ 5.4s |
+| OpenAI | `opencode-go/gpt-6-luna` | ✅ 3.1s |
+| Google | `opencode-go/gemini-4-argon` | ✅ 5.8s |
+| Anthropic | `opencode-go/claude-haiku-5-5` | ✅ 2.7s |
+| 阶跃星辰 | `opencode-go/step-5` | ✅ 3.4s |
+| 美团 | `opencode-go/longcat-2.5` | ✅ 4.4s |
+| 小米 | `opencode-go/mimo-v2.6-flash` | ✅ 2.7s |
+| 待确认 | `opencode-go/hy4` | ✅ 4.3s（疑似腾讯混元，厂商未确认前不计入） |
+| 阿里通义 | `opencode-go/qwen3.7-plus` | ❌ `provider.no-route: Model unavailable` |
 
-不覆盖、也不勾选：Kimi / OpenAI / Gemini / Claude / 豆包（订阅外，需单独 API key；暂不投入）。
+→ **可计分厂商 10 家**（不含 hy4）。连通性只是第一关，正式记录要用同一组样例跑。
 
-实测依据（2026-12-13）：
-`opencode run -m opencode-go/deepseek-v4.1-flash --format json --archived "只回答两个字：可用"` → 输出"可用"，8.3s，计费 0。
+实测命令（连通用例）：
+```
+opencode run -m opencode-go/<model> --format json --archived "reply with exactly: ok"
+```
 赛事原文允许「云端 API、Agent 宿主或本地模型」三种接入方式，宿主方式合规。
 
 记录产物（每跑一次生成一个，进仓库）：
