@@ -64,6 +64,36 @@ P2 只定位到板，不定位到元件——这条要写进 README，主动划�
 | W5 | MCP + 多模型 + 兼容性矩阵 |
 | W6 | README/验收表/视频/提交 |
 
+## 模型矩阵（兼容性加分）
+
+规则要求：**同一作品版本 + 同一组测试样例**，每家须注明模型名称及版本、附测试样例、预期结果、运行命令。
+
+计划验证 7 家，全部实测：
+
+| 厂商 | 模型（待定版本） | 环境变量 | 备注 |
+|---|---|---|---|
+| DeepSeek | deepseek-chat | `DEEPSEEK_API_KEY` | 已有，第一批 |
+| 阿里通义 | qwen-plus | `DASHSCOPE_API_KEY` | OpenAI 兼容端点 |
+| 月之暗面 | moonshot-v1-8k | `MOONSHOT_API_KEY` | 同上 |
+| 智谱 | glm-4-plus | `ZHIPU_API_KEY` | 同上 |
+| OpenAI | gpt-4o-mini | `OPENAI_API_KEY` | 同上 |
+| Google | gemini-2.0-flash | `GEMINI_API_KEY` | OpenAI 兼容端点 |
+| Anthropic | claude-3-5-sonnet | `ANTHROPIC_API_KEY` | Messages API，单独适配 |
+
+记录产物（每跑一次生成一个，进仓库）：
+
+```
+records/<provider>/<model>/<YYYY-MM-DD>.json
+  { provider, model, version, date, case, prompt_sha256,
+    command, expected, actual, pass }
+docs/MODEL-MATRIX.md      # 汇总表：厂商 / 模型 / 日期 / 通过用例数
+```
+
+一条命令跑全部：`matecheck matrix --case fixtures/bad_5v_3v3 --providers all`
+单家：`matecheck explain --provider deepseek --case ...`
+
+原则：**没跑通的不写进表**，缺失即空着。占位符、编造的版本号一律不写。
+
 ## 风险
 
 | 风险 | 现状 | 对策 |
