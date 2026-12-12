@@ -1,40 +1,109 @@
 # MateCheck · 板对板对接检查
 
-> 读嘉立创EDA专业版工程（`.eprj3`），导出**接口规格书**，检查**两块板能不能直接插一起**，并在坏了之后帮你**定位到哪一块板**。
+> 读嘉立创EDA专业版工程（`.eprj3`），导出**连接器接口规格书**，检查**两块板能不能直接插一起**。
 
 `#嘉立创EDA AI生态热身赛`
 
 ---
 
-## 它解决什么
+## 为什么做这个
 
-一块核心板 + 一块底板，插一起上电，冒烟了。原因往往不是元件坏，而是**两根针接错了**：5V 进了 3.3V 域、TX 接成了 TX、GND 错位。
+一块核心板接一块底板，插上电，冒烟了。原因往往不是元件坏，而是**两根针接错了**：5V 进了 3.3V 域、UART 的 TX 接成了 TX、电源对到了地。
 
-这类问题有确定的判据，但没有任何工具能查——因为**所有 EDA 工具都是单工程视角，看不见"两个工程之间"的关系**。
+这类错误判据确定、后果致命，但现在只能靠人工对照两张原理图的连接器脚位。
 
-## 三层能力
+而且现有 EDA 工具**全部是单工程视角**——打开一个工程只能看见自己，结构上看不见"两个工程之间"的关系。所以这类错误系统性失查。
 
-| 层 | 能力 | 谁用 |
+## 能做什么
+
+| 层 | 能力 | 状态 |
 |---|---|---|
-| P0 | **接口规格书导出**：`J1` 的每一针是什么网络、什么方向、什么电压域 | 所有带连接器的板（单板即可） |
-| P1 | **对接检查**：两块板的连接器逐针对拍，给出"会烧 / 不通 / 通过" | 主板 + 子板 / 核心板 + 底板 |
-| P2 | **跨板故障分区**：板子已经插上了、量到异常，判断问题在哪一块板 | 打样回来调试的人 |
+| P0 | **接口规格书**：连接器逐针表（针号 / 网络 / 分类 / 引脚名），Markdown 输出 | ✅ |
+| P1 | **对接检查**：两块板逐针对拍，6 类判定 + 冲突清单 + 改针建议 | ✅ 核心规则 |
+| P2 | **跨板故障分区**：给定在位测量值，判断故障在哪一块板 | 计划中 |
 
-## 明确不做
+### P1 的判定规则
 
-- 不做元件级故障定位（那是波形/固件级工具的活）
-- 不做布板、走线、DFM、版本 diff
-- 不生成工程
+| 规则 | 含义 | 级别 |
+|---|---|---|
+| `POWER_CONFLICT` | 两侧都是电源但电压不同（5V ↔ 3.3V） | 阻断 |
+| `POWER_TO_GROUND` | 电源对地，上电即短路 | 阻断 |
+| `POWER_TO_SIGNAL` | 电源/地直连信号 | 阻断 |
+| `DIRECTION` | 两个输出（或两个输入）接在同一针，未交叉 | 阻断 |
+| `DIFF_POLARITY` | 差分对极性反（D+ ↔ D-） | 阻断 |
+| `OPEN_PIN` | 一侧有网络、另一侧悬空 | 提示 |
+| `PIN_COUNT` | 连接器针数不一致 | 阻断 |
 
----
+## 安装
 
-## 状态
+无第三方依赖，Python ≥ 3.10。
 
-W1 进行中：工程文件解析器。当前进度见 `.work/brief.md`。
+```bash
+python -m pip install -e .
+```
+
+## 用法
+
+```bash
+# 自检：工程能还原出什么
+matecheck doctor path/to/board
+
+# 导出连接器接口规格书
+matecheck spec path/to/board --connector J1 --out spec.md
+
+# 两块板对接检查
+matecheck mate path/to/main path/to/base --connector J1 --out mate.md
+```
+
+退出码：`mate` 判"通过"返回 0，否则返回 1，可直接用于 CI 门禁。
+
+## 验收表
+
+| # | 能力 | 命令 | 预期 | 状态 |
+|---|---|---|---|---|
+| 1 | 工程自检 | `matecheck doctor fixtures/good_main` | 打印文档块、位号、网络、连接器数 | ✅ |
+| 2 | 接口规格书 | `matecheck spec fixtures/good_main` | J1 四针，网络与引脚名齐备 | ✅ |
+| 3 | 对接通过 | `matecheck mate fixtures/good_main fixtures/good_base` | 判定「通过」 | ✅ |
+| 4 | 电源错位 | `matecheck mate fixtures/bad_power_main fixtures/bad_power_base` | 判 `POWER_CONFLICT`，指出针 1 为 5V↔3.3V | ✅ |
+| 5 | 电源对地 | 见 `tests/test_mate.py::test_power_to_ground_blocks` | 判 `POWER_TO_GROUND` | ✅ |
+| 6 | 方向未交叉 | 见 `tests/test_mate.py::test_same_direction_blocks` | 判 `DIRECTION` | ✅ |
+| 7 | 单边悬空 | 见 `tests/test_mate.py::test_open_pin_warns` | 判 `OPEN_PIN`，针号正确 | ✅ |
+| 8 | 针数不符 | 见 `tests/test_mate.py::test_pin_count_mismatch` | 判 `PIN_COUNT`，不静默对齐 | ✅ |
+| 9 | 离线可跑 | `pytest -q` | 全绿，不需要客户端、不需要联网 | ✅ |
+| 10 | 跨板分区 | `matecheck locate ...` | 定位到板 + 下一步测点 | 计划中 |
+
+## 现有限制
+
+- 只处理**单故障**，不处理多故障叠加
+- 只覆盖**电源/地/方向/差分/悬空/针数**六类，不做信号完整性
+- 网名为空的内部网络无法参与比对，会明确标为"未命名"，**不默认通过**
+- 旋转过的对称器件（电阻电容）引脚编号方向无法从数据区分，标记为待确认
+- **不定位到元件**：P2 只回答故障在哪一块板
 
 ## 开发
 
 ```bash
-python -m matecheck doctor <工程目录或 .eprj3 文件>
 pytest -q
+```
+
+若本机全局装了 `pytest-textual-snapshot` 等插件导致导入失败：
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest -q
+```
+
+### 目录
+
+```
+matecheck/
+  esch2.py     .esch2 追加日志回放（空体=删除、DOCHEAD 分块、后写覆盖）
+  project.py   .eprj3 目录工程（清单 / 原理图页 / PCB）
+  analyze.py   元件还原、器件名解析、连接器识别
+  pins.py      符号引脚坐标变换 → 导线端点匹配 → 网络
+  spec.py      接口规格书
+  mate.py      对接检查规则
+  fixture.py   最小工程生成器（测试夹具）
+  cli.py       命令行
+tests/         15 个单测
+fixtures/      参考夹具
 ```

@@ -59,6 +59,23 @@ def cmd_spec(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mate(args: argparse.Namespace) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    from . import mate as mate_mod
+
+    left = project.load(Path(args.left))
+    right = project.load(Path(args.right))
+    report = mate_mod.mate(left, right, args.connector)
+    text = mate_mod.render(report)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"已写入 {args.out}：{report.verdict}")
+    else:
+        print(text)
+    return 0 if report.verdict == "通过" else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="matecheck", description="板对板对接检查")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -72,6 +89,13 @@ def main(argv: list[str] | None = None) -> int:
     p_spec.add_argument("--connector", "-c", help="只看某个位号，如 J1")
     p_spec.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_spec.set_defaults(func=cmd_spec)
+
+    p_mate = sub.add_parser("mate", help="两块板对接检查")
+    p_mate.add_argument("left", help="主板工程目录")
+    p_mate.add_argument("right", help="对板工程目录")
+    p_mate.add_argument("--connector", "-c", help="连接器位号，如 J1")
+    p_mate.add_argument("--out", "-o", help="写入 Markdown 文件")
+    p_mate.set_defaults(func=cmd_mate)
 
     args = parser.parse_args(argv)
     return int(args.func(args))

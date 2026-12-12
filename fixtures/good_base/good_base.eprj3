@@ -1,0 +1,21 @@
+{
+  "name": "good_base",
+  "format": "folder",
+  "profile": {
+    "schematics": {
+      "sch1": {
+        "uuid": "sch1",
+        "name": "Main"
+      }
+    },
+    "sheets": {
+      "sheet1": {
+        "uuid": "sheet1",
+        "title": "P1",
+        "schematic_uuid": "sch1",
+        "zIndex": 1
+      }
+    },
+    "pcbs": {}
+  }
+}

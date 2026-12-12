@@ -1,0 +1,211 @@
+"""对接检查：两块板的连接器逐针对拍。
+
+判定全部基于网络名与针位，不做猜测。规则：
+  POWER_CONFLICT   两侧都是电源但电压不同
+  POWER_TO_GROUND  电源对地
+  POWER_TO_SIGNAL  电源/地对信号
+  DIRECTION        同名方向的定向信号未交叉（TX↔TX）
+  DIFF_POLARITY    差分对极性反（D+↔D-）
+  OPEN_PIN         一侧有网络、另一侧悬空
+  PIN_COUNT        针数不一致
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from .spec import ConnectorSpec, build_specs
+from .project import Project
+
+_VOLT_RE = re.compile(r"(\d+)[Vv](\d+)?")
+_ALIAS = {"VBUS": 5.0, "VIN": None, "VBAT": None}
+_GROUND = ("GND", "AGND", "DGND", "EARTH")
+_TX = ("TX", "TXD", "DO", "MOSI", "SCL", "SCK", "SCLK", "CS", "CLK")
+_RX = ("RX", "RXD", "DI", "MISO", "SDA")
+
+
+@dataclass(slots=True)
+class Finding:
+    pin: str
+    rule: str
+    severity: str  # BLOCK / WARN
+    left: str | None
+    right: str | None
+    message: str
+    suggestion: str = ""
+
+
+@dataclass(slots=True)
+class MateReport:
+    left: str
+    right: str
+    connector: str
+    pins_compared: int
+    findings: list[Finding] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def verdict(self) -> str:
+        if any(f.severity == "BLOCK" for f in self.findings):
+            return "不可直接对接"
+        if self.findings:
+            return "可以对接，但有风险"
+        return "通过"
+
+
+def voltage_of(net: str | None) -> float | None:
+    if not net:
+        return None
+    up = net.upper()
+    if up in _ALIAS:
+        return _ALIAS[up]
+    m = _VOLT_RE.search(up)
+    if not m:
+        return None
+    whole, frac = m.group(1), m.group(2)
+    return float(f"{whole}.{frac}") if frac else float(whole)
+
+
+def is_ground(net: str | None) -> bool:
+    if not net:
+        return False
+    up = net.upper()
+    return any(h in up for h in _GROUND)
+
+
+def direction(net: str | None) -> str | None:
+    if not net:
+        return None
+    up = net.upper()
+    if any(f"_{h}" in up or up.endswith(h) for h in _TX):
+        return "out"
+    if any(f"_{h}" in up or up.endswith(h) for h in _RX):
+        return "in"
+    return None
+
+
+def diff_sign(net: str | None) -> str | None:
+    if not net:
+        return None
+    up = net.upper()
+    if "D+" in up or "DP" in up:
+        return "+"
+    if "D-" in up or "DM" in up:
+        return "-"
+    return None
+
+
+def compare_pin(pin: str, a: str | None, b: str | None) -> list[Finding]:
+    out: list[Finding] = []
+
+    if not a and not b:
+        return out
+    if not a or not b:
+        out.append(
+            Finding(pin, "OPEN_PIN", "WARN", a, b,
+                    f"针 {pin}：{'左' if a else '右'}侧接了 {'' if not a else a}，另一侧悬空",
+                    "确认是否漏接，或在对侧补上对应网络")
+        )
+        return out
+    if a == b and not is_ground(a):
+        return out
+
+    va, vb = voltage_of(a), voltage_of(b)
+    ga, gb = is_ground(a), is_ground(b)
+
+    if ga and gb:
+        return out
+    if (va is not None and gb) or (vb is not None and ga):
+        out.append(
+            Finding(pin, "POWER_TO_GROUND", "BLOCK", a, b,
+                    f"针 {pin}：电源 {a if va is not None else b} 直接对地，上电即短路",
+                    "调换该针，或改为独立的地针")
+        )
+        return out
+    if va is not None and vb is not None and abs(va - vb) > 0.05:
+        out.append(
+            Finding(pin, "POWER_CONFLICT", "BLOCK", a, b,
+                    f"针 {pin}：{va:g}V 与 {vb:g}V 直连，会反灌/烧器件",
+                    "断开或改接，两侧电压域必须独立")
+        )
+        return out
+    power_side = va is not None or ga
+    other_side = vb is not None or gb
+    if power_side != other_side:
+        out.append(
+            Finding(pin, "POWER_TO_SIGNAL", "BLOCK", a, b,
+                    f"针 {pin}：电源/地 {a or b} 与信号 {b or a} 直连",
+                    "调换针位，或在信号侧加隔离")
+        )
+        return out
+
+    da, db = direction(a), direction(b)
+    if da and db and da == db:
+        out.append(
+            Finding(pin, "DIRECTION", "BLOCK", a, b,
+                    f"针 {pin}：{a} 与 {b} 同为{'输出' if da == 'out' else '输入'}，未交叉",
+                    "交换两条数据针（TX↔RX）")
+        )
+        return out
+
+    sa, sb = diff_sign(a), diff_sign(b)
+    if sa and sb and sa != sb:
+        out.append(
+            Finding(pin, "DIFF_POLARITY", "BLOCK", a, b,
+                    f"针 {pin}：差分极性相反（{sa} 对 {sb}）",
+                    "交换该差分对的两针")
+        )
+    return out
+
+
+def mate(left: Project, right: Project, connector: str | None = None) -> MateReport:
+    ls, li = build_specs(left)
+    rs, ri = build_specs(right)
+    notes = [f"{left.name}: {x}" for x in li] + [f"{right.name}: {x}" for x in ri]
+
+    if connector:
+        ls = [s for s in ls if s.designator.upper() == connector.upper()]
+        rs = [s for s in rs if s.designator.upper() == connector.upper()]
+    if not ls or not rs:
+        raise ValueError("两侧都要找得到连接器，用 --connector 指定位号")
+    if len(ls) > 1 or len(rs) > 1:
+        raise ValueError("连接器不唯一，用 --connector 指定位号")
+
+    lspec, rspec = ls[0], rs[0]
+    report = MateReport(
+        left=left.name, right=right.name, connector=lspec.designator,
+        pins_compared=min(len(lspec.pins), len(rspec.pins)), notes=notes,
+    )
+
+    if len(lspec.pins) != len(rspec.pins):
+        report.findings.append(
+            Finding("-", "PIN_COUNT", "BLOCK", str(len(lspec.pins)), str(len(rspec.pins)),
+                    f"针数不一致：{len(lspec.pins)} vs {len(rspec.pins)}",
+                    "确认连接器型号是否选错")
+        )
+
+    rmap = {p.number: p for p in rspec.pins}
+    for lp in lspec.pins:
+        rp = rmap.get(lp.number)
+        if rp is None:
+            continue
+        report.findings.extend(compare_pin(lp.number, lp.net, rp.net))
+    return report
+
+
+def render(report: MateReport) -> str:
+    out = [f"# 对接检查：{report.left} ↔ {report.right}", ""]
+    out.append(f"连接器：{report.connector}  比对针数：{report.pins_compared}")
+    out.append(f"判定：**{report.verdict}**")
+    out.append("")
+    if not report.findings:
+        out.append("未发现问题。")
+    else:
+        out.append("| 针 | 规则 | 左 | 右 | 说明 | 建议 |")
+        out.append("|---|---|---|---|---|---|")
+        for f in report.findings:
+            out.append(f"| {f.pin} | {f.rule} | {f.left or '—'} | {f.right or '—'} | {f.message} | {f.suggestion} |")
+    if report.notes:
+        out += ["", "## 解析备注"] + [f"- {n}" for n in report.notes]
+    return "\n".join(out)

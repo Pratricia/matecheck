@@ -1,0 +1,102 @@
+"""对接检查的规则测试：每条判定一正一负。
+
+夹具用 `matecheck.fixture` 现造，不依赖任何真实工程。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from matecheck import mate as mate_mod
+from matecheck.fixture import build_project
+from matecheck.project import load
+
+
+def _pair(tmp_path: Path, left_pins, right_pins, right_designator="J1"):
+    l = build_project(tmp_path / "L", "L", "J1", left_pins)
+    r = build_project(tmp_path / "R", "R", right_designator, right_pins)
+    return load(l), load(r)
+
+
+GOOD_L = [("1", "+5V", "VBUS"), ("2", "GND", "GND"), ("3", "UART1_TX", "PA9"), ("4", "UART1_RX", "PA10")]
+GOOD_R = [("1", "+5V", "VIN"), ("2", "GND", "GND"), ("3", "UART1_RX", "PB10"), ("4", "UART1_TX", "PB11")]
+
+
+def codes(report) -> list[str]:
+    return [f.rule for f in report.findings]
+
+
+def test_matching_boards_pass(tmp_path: Path) -> None:
+    left, right = _pair(tmp_path, GOOD_L, GOOD_R)
+    report = mate_mod.mate(left, right)
+    assert report.verdict == "通过"
+    assert report.findings == []
+    assert report.pins_compared == 4
+
+
+def test_power_conflict_blocks(tmp_path: Path) -> None:
+    left, right = _pair(tmp_path, GOOD_L, [("1", "+3V3", "VIN")] + GOOD_R[1:])
+    report = mate_mod.mate(left, right)
+    assert "POWER_CONFLICT" in codes(report)
+    assert report.verdict == "不可直接对接"
+    conflict = next(f for f in report.findings if f.rule == "POWER_CONFLICT")
+    assert conflict.pin == "1"
+    assert "5V" in conflict.message and "3.3V" in conflict.message
+
+
+def test_power_to_ground_blocks(tmp_path: Path) -> None:
+    left, right = _pair(tmp_path, GOOD_L, [("1", "GND", "GND")] + GOOD_R[1:])
+    report = mate_mod.mate(left, right)
+    assert "POWER_TO_GROUND" in codes(report)
+    assert report.verdict == "不可直接对接"
+
+
+def test_same_direction_blocks(tmp_path: Path) -> None:
+    # 两个不同名的输出接在同一针上：同名才算同一条网，异名同向即为未交叉
+    left, right = _pair(
+        tmp_path,
+        [("1", "+5V", "A"), ("2", "GND", "B"), ("3", "UART1_TX", "C")],
+        [("1", "+5V", "A"), ("2", "GND", "B"), ("3", "UART3_TX", "C")],
+    )
+    report = mate_mod.mate(left, right)
+    assert "DIRECTION" in codes(report)
+
+
+def test_crossed_pair_is_fine(tmp_path: Path) -> None:
+    left, right = _pair(
+        tmp_path,
+        [("1", "UART1_TX", "A"), ("2", "UART1_RX", "B")],
+        [("1", "UART1_RX", "A"), ("2", "UART1_TX", "B")],
+    )
+    assert mate_mod.mate(left, right).findings == []
+
+
+def test_open_pin_warns(tmp_path: Path) -> None:
+    # 针数一致，但右侧第 3 针没有网络 → 单边悬空
+    left, right = _pair(
+        tmp_path,
+        [("1", "+5V", "A"), ("2", "GND", "B"), ("3", "STATUS_LED", "C")],
+        [("1", "+5V", "A"), ("2", "GND", "B"), ("3", "", "C")],
+    )
+    report = mate_mod.mate(left, right)
+    assert "OPEN_PIN" in codes(report)
+    assert next(f for f in report.findings if f.rule == "OPEN_PIN").pin == "3"
+
+
+def test_pin_count_mismatch(tmp_path: Path) -> None:
+    left, right = _pair(tmp_path, GOOD_L, GOOD_R[:3])
+    report = mate_mod.mate(left, right)
+    assert "PIN_COUNT" in codes(report)
+    assert report.verdict == "不可直接对接"
+
+
+def test_diff_polarity(tmp_path: Path) -> None:
+    left, right = _pair(
+        tmp_path,
+        [("1", "USB_DP", "A"), ("2", "USB_DM", "B")],
+        [("1", "USB_DM", "A"), ("2", "USB_DP", "B")],
+    )
+    # 交换后两侧同针分别是 DP/DM 与 DM/DP，极性判定应报警
+    assert "DIFF_POLARITY" in codes(mate_mod.mate(left, right))
