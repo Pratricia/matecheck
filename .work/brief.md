@@ -68,17 +68,24 @@ P2 只定位到板，不定位到元件——这条要写进 README，主动划�
 
 规则要求：**同一作品版本 + 同一组测试样例**，每家须注明模型名称及版本、附测试样例、预期结果、运行命令。
 
-计划验证 7 家，全部实测：
+计划验证（全部实测，零额外成本）：
 
-| 厂商 | 模型（待定版本） | 环境变量 | 备注 |
-|---|---|---|---|
-| DeepSeek | deepseek-chat | `DEEPSEEK_API_KEY` | 已有，第一批 |
-| 阿里通义 | qwen-plus | `DASHSCOPE_API_KEY` | OpenAI 兼容端点 |
-| 月之暗面 | moonshot-v1-8k | `MOONSHOT_API_KEY` | 同上 |
-| 智谱 | glm-4-plus | `ZHIPU_API_KEY` | 同上 |
-| OpenAI | gpt-4o-mini | `OPENAI_API_KEY` | 同上 |
-| Google | gemini-2.0-flash | `GEMINI_API_KEY` | OpenAI 兼容端点 |
-| Anthropic | claude-3-5-sonnet | `ANTHROPIC_API_KEY` | Messages API，单独适配 |
+| 厂商 | 模型（OpenCode Go 订阅内） | 接入方式 |
+|---|---|---|
+| 深度求索 | `opencode-go/deepseek-v4.1-flash` | Agent 宿主（`opencode run -m`） |
+| 阿里通义 | `opencode-go/qwen3.7-plus` | 同上 |
+| 智谱 | `opencode-go/glm-5.4`、`glm-5.3-flash` | 同上（同厂商只计一次） |
+| MiniMax | `opencode-go/minimax-m4` | 同上 |
+| 阶跃星辰 | `opencode-go/step-5` | 同上 |
+| 美团 | `opencode-go/longcat-2.5` | 同上 |
+| 小米 | `opencode-go/mimo-v2.6-flash` | 同上 |
+| 待确认 | `opencode-go/hy4`（疑似腾讯混元） | 未确认厂商前不写入表格 |
+
+不覆盖、也不勾选：Kimi / OpenAI / Gemini / Claude / 豆包（订阅外，需单独 API key；暂不投入）。
+
+实测依据（2026-12-13）：
+`opencode run -m opencode-go/deepseek-v4.1-flash --format json --archived "只回答两个字：可用"` → 输出"可用"，8.3s，计费 0。
+赛事原文允许「云端 API、Agent 宿主或本地模型」三种接入方式，宿主方式合规。
 
 记录产物（每跑一次生成一个，进仓库）：
 
@@ -91,6 +98,11 @@ docs/MODEL-MATRIX.md      # 汇总表：厂商 / 模型 / 日期 / 通过用例�
 
 一条命令跑全部：`matecheck matrix --case fixtures/bad_5v_3v3 --providers all`
 单家：`matecheck explain --provider deepseek --case ...`
+
+适配器两种后端：
+
+1. **宿主后端（默认）**：`opencode run -m opencode-go/<model> --format json --archived "<prompt>"`，零额外成本，无 key。
+2. **直连后端（可选）**：任何 OpenAI 兼容端点 + 环境变量 `MATE_LLM_BASE_URL` / `MATE_LLM_API_KEY`，用于补充订阅外的厂商。
 
 原则：**没跑通的不写进表**，缺失即空着。占位符、编造的版本号一律不写。
 
