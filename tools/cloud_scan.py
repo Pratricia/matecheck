@@ -25,7 +25,7 @@ from matecheck.project import load  # noqa: E402
 from matecheck.spec import build_specs  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "oshwhub"
-SCAN_VERSION = 3
+SCAN_VERSION = 5
 
 
 def _sig(path: Path) -> str:
@@ -53,7 +53,7 @@ def _near_miss(proj) -> list[str]:
             if not c.designator or is_connector(c):
                 continue
             name = f"{c.device} {c.footprint}"
-            if _CONN_STRONG.search(name) or _CONN_WEAK.search(name):
+            if _CONN_STRONG.search(name):
                 out.append(f"{c.designator}={c.device}")
     return out[:3]
 
