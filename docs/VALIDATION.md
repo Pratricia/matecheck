@@ -68,6 +68,30 @@ python -m matecheck doctor esp32_hand
 
 ---
 
+## 4. 半真实对接检查
+
+左板是真实工程，右板**按该工程的真实针表生成**（因此不是两块真实板，但网络名与针位来自真实数据）。
+
+左：`esp32_s3_central_control`，连接器 `UART1`（PZ254V-11-03P）
+
+| 针 | 网络 | 分类 |
+|---|---|---|
+| 1 | DGND | 地 |
+| 2 | RX | 输入 |
+| 3 | TX | 输出 |
+
+```bash
+# 正确接法：交叉
+python -m matecheck mate <工程> fixtures/real_uart_base_ok -c UART1
+# → 判定：通过
+
+# 错误接法：RX 对 RX、TX 对 TX
+python -m matecheck mate <工程> fixtures/real_uart_base_bad -c UART1
+# → 判定：不可直接对接
+#   | 2 | DIRECTION | RX | MCU_RX | 同为输入，未交叉 |
+#   | 3 | DIRECTION | TX | MCU_TX | 同为输出，未交叉 |
+```
+
 ## 通过真实数据发现并修复的问题
 
 | 问题 | 现象 | 处理 |

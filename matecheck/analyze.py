@@ -158,6 +158,13 @@ def attach_pins(doc: Document, components: list[Component]) -> None:
             owner.pins.append(Pin(number="", name="", net=None))
 
 
+def is_mechanical(component: Component) -> bool:
+    """螺丝/安装孔/定位柱这类没有电气连接的器件。"""
+    hay = f"{component.device} {component.footprint} {component.attrs.get('Type', '')}"
+    markers = ("SCREW", "HOLE", "MOUNT", "NUT", "STANDOFF", "螺丝", "螺母", "定位柱", "安装孔")
+    return any(m.upper() in hay.upper() for m in markers)
+
+
 def is_connector(component: Component) -> bool:
     """只看结构线索，不看 Description（MCU 描述里也常出现 USB 字样，会误报）。"""
     kind = f"{component.attrs.get('Type', '')} {component.attrs.get('LCSC Part Name', '')}".upper()

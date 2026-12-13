@@ -1,0 +1,27 @@
+{"type": "DOCHEAD", "ticket": 1, "id": "x"}||{"uuid": "sym1", "docType": "SYMBOL", "editVersion": "4.1.117"}|
+{"type": "META", "ticket": 1, "id": "META"}||{"title": "HX PZ2.54-1x4P ZZ", "docType": 2}|
+{"type": "PART", "ticket": 1, "id": "part1"}||{"title": "HX PZ2.54-1x4P ZZ.1", "BBOX": [-40, -10, 40, 10]}|
+{"type": "PIN", "ticket": 1, "id": "p1"}||{"x": -20.0, "y": 0, "length": 10, "rotation": 90, "display": true}|
+{"type": "ATTR", "ticket": 1, "id": "p1n"}||{"key": "Pin Number", "value": "1", "parentId": "p1"}|
+{"type": "ATTR", "ticket": 1, "id": "p1m"}||{"key": "Pin Name", "value": "1", "parentId": "p1"}|
+{"type": "PIN", "ticket": 1, "id": "p2"}||{"x": 0.0, "y": 0, "length": 10, "rotation": 90, "display": true}|
+{"type": "ATTR", "ticket": 1, "id": "p2n"}||{"key": "Pin Number", "value": "2", "parentId": "p2"}|
+{"type": "ATTR", "ticket": 1, "id": "p2m"}||{"key": "Pin Name", "value": "2", "parentId": "p2"}|
+{"type": "PIN", "ticket": 1, "id": "p3"}||{"x": 20.0, "y": 0, "length": 10, "rotation": 90, "display": true}|
+{"type": "ATTR", "ticket": 1, "id": "p3n"}||{"key": "Pin Number", "value": "3", "parentId": "p3"}|
+{"type": "ATTR", "ticket": 1, "id": "p3m"}||{"key": "Pin Name", "value": "3", "parentId": "p3"}|
+{"type": "DOCHEAD", "ticket": 1, "id": "y"}||{"uuid": "page1", "docType": "SCH_PAGE", "editVersion": "4.1.117"}|
+{"type": "META", "ticket": 1, "id": "META"}||{"title": "P1", "docType": 20}|
+{"type": "COMPONENT", "ticket": 1, "id": "c1"}||{"x": 0, "y": 0, "rotation": 0.0, "isMirror": false}|
+{"type": "ATTR", "ticket": 1, "id": "c1d"}||{"key": "Designator", "value": "UART1", "parentId": "c1"}|
+{"type": "ATTR", "ticket": 1, "id": "c1s"}||{"key": "Symbol", "value": "sym1", "parentId": "c1"}|
+{"type": "ATTR", "ticket": 1, "id": "c1p"}||{"key": "Type", "value": "排针", "parentId": "c1"}|
+{"type": "WIRE", "ticket": 1, "id": "w1"}||{"zIndex": 5}|
+{"type": "ATTR", "ticket": 1, "id": "w1n"}||{"key": "NET", "value": "DGND", "parentId": "w1"}|
+{"type": "LINE", "ticket": 1, "id": "l1"}||{"startX": -20.0, "startY": -0.0, "endX": -20.0, "endY": 20.0, "lineGroup": "w1", "yAxisDirection": "up"}|
+{"type": "WIRE", "ticket": 1, "id": "w2"}||{"zIndex": 6}|
+{"type": "ATTR", "ticket": 1, "id": "w2n"}||{"key": "NET", "value": "MCU_RX", "parentId": "w2"}|
+{"type": "LINE", "ticket": 1, "id": "l2"}||{"startX": 0.0, "startY": 0.0, "endX": 0.0, "endY": 20.0, "lineGroup": "w2", "yAxisDirection": "up"}|
+{"type": "WIRE", "ticket": 1, "id": "w3"}||{"zIndex": 7}|
+{"type": "ATTR", "ticket": 1, "id": "w3n"}||{"key": "NET", "value": "MCU_TX", "parentId": "w3"}|
+{"type": "LINE", "ticket": 1, "id": "l3"}||{"startX": 20.0, "startY": 0.0, "endX": 20.0, "endY": 20.0, "lineGroup": "w3", "yAxisDirection": "up"}|
