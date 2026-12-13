@@ -76,6 +76,56 @@ def cmd_mate(args: argparse.Namespace) -> int:
     return 0 if report.verdict == "通过" else 1
 
 
+def cmd_explain(args: argparse.Namespace) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    from . import explain as ex
+    from . import mate as mate_mod
+
+    left = project.load(Path(args.left))
+    right = project.load(Path(args.right))
+    report = mate_mod.mate(left, right, args.connector)
+    result = ex.explain(report, args.vendor, backend=args.backend, model=args.model)
+    print(f"厂商 {result.vendor} / 模型 {result.model} / 后端 {result.backend}")
+    print(f"结论：{'通过' if result.ok else '未通过'}")
+    if result.violations:
+        print(f"事实之外的数字：{', '.join(result.violations)}")
+    print()
+    print(result.text)
+    if args.out_dir:
+        path = ex.save_record(
+            Path(args.out_dir), report, result,
+            case=args.case, command=" ".join(sys.argv),
+        )
+        print(f"\n记录已写入 {path}")
+    return 0 if result.ok else 1
+
+
+def cmd_matrix(args: argparse.Namespace) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    from . import mate as mate_mod
+    from . import matrix as mx
+
+    left = project.load(Path(args.left))
+    right = project.load(Path(args.right))
+    report = mate_mod.mate(left, right, args.connector)
+    vendors = args.vendors.split(",") if args.vendors else None
+    rows = mx.run_matrix(report, Path(args.out_dir), case=args.case, vendors=vendors)
+    text = mx.render_matrix(rows)
+    Path(args.out_dir).mkdir(parents=True, exist_ok=True)
+    (Path(args.out_dir)).joinpath("MODEL-MATRIX.md").write_text(text, encoding="utf-8")
+    print(text)
+    return 0 if all(r.ok for r in rows) else 1
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from . import mcp
+
+    mcp.serve()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="matecheck", description="板对板对接检查")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -96,6 +146,29 @@ def main(argv: list[str] | None = None) -> int:
     p_mate.add_argument("--connector", "-c", help="连接器位号，如 J1")
     p_mate.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_mate.set_defaults(func=cmd_mate)
+
+    p_explain = sub.add_parser("explain", help="用模型解释对接结论（禁止自算数字）")
+    p_explain.add_argument("left")
+    p_explain.add_argument("right")
+    p_explain.add_argument("--connector", "-c")
+    p_explain.add_argument("--vendor", "-v", required=True, help="厂商 id，如 deepseek")
+    p_explain.add_argument("--model", help="覆盖默认模型，如 opencode-go/glm-5.4")
+    p_explain.add_argument("--backend", choices=["host", "direct"], default="host")
+    p_explain.add_argument("--case", default="bad_power", help="样例名，写进记录")
+    p_explain.add_argument("--out-dir", "-o", help="记录输出目录")
+    p_explain.set_defaults(func=cmd_explain)
+
+    p_matrix = sub.add_parser("matrix", help="多厂商矩阵：同一组样例跑多家模型")
+    p_matrix.add_argument("left")
+    p_matrix.add_argument("right")
+    p_matrix.add_argument("--connector", "-c")
+    p_matrix.add_argument("--vendors", help="逗号分隔，默认全部")
+    p_matrix.add_argument("--case", default="bad_power")
+    p_matrix.add_argument("--out-dir", "-o", default="records")
+    p_matrix.set_defaults(func=cmd_matrix)
+
+    p_mcp = sub.add_parser("mcp", help="启动 MCP 服务（stdio）")
+    p_mcp.set_defaults(func=cmd_mcp)
 
     args = parser.parse_args(argv)
     return int(args.func(args))

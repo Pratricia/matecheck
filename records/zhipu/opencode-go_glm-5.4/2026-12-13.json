@@ -1,0 +1,14 @@
+{
+  "vendor": "zhipu",
+  "model": "opencode-go/glm-5.4",
+  "backend": "host",
+  "date": "2026-12-13",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor zhipu --case bad_power",
+  "prompt_sha256": "9f2a3fed4f72f3b977cbaf7fb7efb50490f653ecb6082bbe835023051d6d1a47",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n- **结论：J1 不可直接对接。**\n- 如果直接对接，针 1 会把 +5V 和 +3V3 直连，造成反灌，可能烧毁器件。\n- 该问题的严重级别是 BLOCK，必须先处理才能对接。\n\n## 2) 为什么\n\n- 本次共比对 4 个针脚，其中针 1 命中规则 POWER_CONFLICT。\n- 左侧 bad_power_main 的针 1 接在网络 +5V 上，右侧 bad_power_base 的针 1 接在网络 +3V3 上。\n- J1 对接后，针 1 会把这两个电压不同的网络连成同一个节点，+5V 一侧向 +3V3 一侧灌入电流，也就是反灌，因此可能损坏器件。\n\n## 3) 怎么改\n\n- **断开**针 1 的连接，或者**改接**，让两侧电压域保持独立。\n- 选断开还是改接、改哪一侧：事实里没有给出设计意图，信息不足，需人工确认。\n- 事实里只记录了针 1 这一条问题，其余针脚没有给出结论，不能据此认为它们没有问题。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

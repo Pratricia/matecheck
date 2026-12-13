@@ -53,7 +53,18 @@ matecheck spec path/to/board --connector J1 --out spec.md
 
 # 两块板对接检查
 matecheck mate path/to/main path/to/base --connector J1 --out mate.md
+
+# 模型解释（只解释引擎结论，禁止自算数字）
+matecheck explain path/to/main path/to/base -v deepseek --case bad_power -o records
+
+# 多厂商矩阵（同一组样例）
+matecheck matrix path/to/main path/to/base --vendors deepseek,zhipu -o records
+
+# MCP 服务（stdio）
+matecheck mcp
 ```
+
+MCP 暴露三个只读工具：`matecheck_doctor` / `matecheck_spec` / `matecheck_mate`，与 CLI 共用同一套引擎。
 
 退出码：`mate` 判"通过"返回 0，否则返回 1，可直接用于 CI 门禁。
 
@@ -72,6 +83,7 @@ matecheck mate path/to/main path/to/base --connector J1 --out mate.md
 | 8 | 针数不符 | 见 `tests/test_mate.py::test_pin_count_mismatch` | 判 `PIN_COUNT`，不静默对齐 | ✅ |
 | 9 | 离线可跑 | `pytest -q` | 全绿，不需要客户端、不需要联网 | ✅ |
 | 10 | 跨板分区 | `matecheck locate ...` | 定位到板 + 下一步测点 | 计划中 |
+| 11 | 多模型 | `matecheck matrix ... --vendors <厂商>` | 记录落 `records/`，汇总进 `MODEL-MATRIX.md` | ✅ 示例 2 家，提交前扩到 10 家 |
 
 ## 现有限制
 
