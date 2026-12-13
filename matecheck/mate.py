@@ -188,12 +188,17 @@ def mate(left: Project, right: Project, connector: str | None = None) -> MateRep
         )
 
     rmap = {p.number: p for p in rspec.pins}
+    unnamed = 0
     for lp in lspec.pins:
         rp = rmap.get(lp.number)
         if rp is None:
             continue
         report.pins.append((lp.number, lp.net, rp.net))
+        if not lp.net and not rp.net:
+            unnamed += 1
         report.findings.extend(compare_pin(lp.number, lp.net, rp.net))
+    if unnamed:
+        report.notes.append(f"{unnamed} 针两侧都没有网名，未参与比对（需人工确认）")
     return report
 
 

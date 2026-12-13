@@ -92,6 +92,17 @@ def test_pin_count_mismatch(tmp_path: Path) -> None:
     assert report.verdict == "不可直接对接"
 
 
+def test_unnamed_pins_are_reported_not_silently_passed(tmp_path: Path) -> None:
+    """两侧都没网名的针不能静默当作通过，必须在备注里说明。"""
+    left, right = _pair(
+        tmp_path,
+        [("1", "+5V", "A"), ("2", "", "B")],
+        [("1", "+5V", "A"), ("2", "", "B")],
+    )
+    report = mate_mod.mate(left, right)
+    assert any("未参与比对" in n for n in report.notes)
+
+
 def test_diff_polarity(tmp_path: Path) -> None:
     left, right = _pair(
         tmp_path,
