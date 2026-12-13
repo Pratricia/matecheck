@@ -109,7 +109,8 @@ def scan_one(path: Path) -> dict:
             flags.append("P4 引脚未落地")
         if rep.bad_lines:
             flags.append(f"P5 坏行 {rep.bad_lines}")
-        row["flags"] = flags    except Exception as exc:
+        row["flags"] = flags
+    except Exception as exc:
         row["error"] = f"{type(exc).__name__}: {exc}"[:160]
         row["flags"] = ["P1 解析异常"]
     return row
