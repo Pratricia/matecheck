@@ -86,6 +86,24 @@ def test_rotated_component_pins_resolve(tmp_path: Path) -> None:
     assert spec.landed == 2
 
 
+def test_point_index_matches_linear_search() -> None:
+    """网格索引必须与线性扫描给出相同结果（含容差边界）。"""
+    from matecheck.pins import PointIndex, WireNet
+
+    wires = [
+        WireNet(net="A", points=[(1.0, 2.0), (10.0, 20.0)]),
+        WireNet(net="B", points=[(3.0, 3.0)]),
+    ]
+    idx = PointIndex()
+    for w in wires:
+        for px, py in w.points:
+            idx.add(px, py, w.net)
+
+    probes = [(1.0, 2.0), (1.4, 2.3), (10.5, 20.0), (3.0, 3.6), (5.0, 5.0), (-1.0, -1.0)]
+    for x, y in probes:
+        assert idx.lookup(x, y) == net_at(wires, x, y), (x, y)
+
+
 def test_net_lookup_tolerance() -> None:
     from matecheck.pins import WireNet
 

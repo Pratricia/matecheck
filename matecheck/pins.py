@@ -70,6 +70,45 @@ def collect_wire_nets(page: Document) -> list[WireNet]:
     return list(groups.values())
 
 
+class PointIndex:
+    """按 1.0 网格分桶的点索引，避免每个引脚都线性扫描全部端点。
+
+    命中查询只看目标格及其 8 个邻居，容差 0.6 < 格宽 1.0，不会漏。
+    """
+
+    __slots__ = ("_cells",)
+
+    def __init__(self) -> None:
+        self._cells: dict[tuple[int, int], list[tuple[float, float, object]]] = {}
+
+    @staticmethod
+    def _cell(x: float, y: float) -> tuple[int, int]:
+        return (int(x // 1), int(y // 1))
+
+    def add(self, x: float, y: float, value: object) -> None:
+        self._cells.setdefault(self._cell(x, y), []).append((x, y, value))
+
+    def lookup(self, x: float, y: float, tol: float = TOL) -> object | None:
+        cx, cy = self._cell(x, y)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for px, py, value in self._cells.get((cx + dx, cy + dy), ()):
+                    if abs(x - px) < tol and abs(y - py) < tol:
+                        return value
+        return None
+
+
+def build_index(wires: list[WireNet], points: list[tuple[float, float]]) -> tuple[PointIndex, PointIndex]:
+    named = PointIndex()
+    for w in wires:
+        for px, py in w.points:
+            named.add(px, py, w.net)
+    any_point = PointIndex()
+    for px, py in points:
+        any_point.add(px, py, True)
+    return named, any_point
+
+
 def collect_segments(page: Document) -> list[tuple[float, float]]:
     """所有导线端点，不论有没有网名。用于判断"这个引脚到底连没连上"。"""
     pts: list[tuple[float, float]] = []
@@ -100,6 +139,7 @@ def resolve_pins(
     """返回 {元件 element_id: 引脚列表} 和问题列表。"""
     wires = collect_wire_nets(page)
     segments = collect_segments(page)
+    named_index, any_index = build_index(wires, segments)
     result: dict[str, list[ResolvedPin]] = {}
     issues: list[str] = []
 
@@ -125,16 +165,17 @@ def resolve_pins(
             px, py = cx + dx, cy + dy
             number = str(sym.attr_value(pin_id, "Pin Number") or "").strip()
             name = str(sym.attr_value(pin_id, "Pin Name") or "").strip()
-            if lands_on_wire(segments, px, py):
+            landed_hit = any_index.lookup(px, py) is not None
+            if landed_hit:
                 landed += 1
             pins.append(
                 ResolvedPin(
                     number=number,
                     name=name,
-                    net=net_at(wires, px, py),
+                    net=named_index.lookup(px, py),
                     x=px,
                     y=py,
-                    landed=lands_on_wire(segments, px, py),
+                    landed=landed_hit,
                 )
             )
 
