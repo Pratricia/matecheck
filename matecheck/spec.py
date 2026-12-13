@@ -39,10 +39,10 @@ def classify(net: str | None) -> str:
     return "信号"
 
 
-def build_specs(project: Project) -> tuple[list[ConnectorSpec], list[str]]:
-    pages: list[Document] = []
+def build_specs(project: Project, sheet_paths: list[Path] | None = None) -> tuple[list[ConnectorSpec], list[str]]:
+    paths = list(sheet_paths) if sheet_paths is not None else project.sheet_files()
     parsed: list[Document] = []
-    for path in project.sheet_files():
+    for path in paths:
         parsed.extend(parse_documents(path))
     pages = [d for d in parsed if d.doc_type == "SCH_PAGE"]
 

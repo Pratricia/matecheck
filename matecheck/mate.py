@@ -167,6 +167,19 @@ def mate(left: Project, right: Project, connector: str | None = None) -> MateRep
     ls, li = build_specs(left)
     rs, ri = build_specs(right)
     notes = [f"{left.name}: {x}" for x in li] + [f"{right.name}: {x}" for x in ri]
+    return mate_specs(ls, rs, connector, left.name, right.name, notes)
+
+
+def mate_specs(
+    ls: list[ConnectorSpec],
+    rs: list[ConnectorSpec],
+    connector: str | None = None,
+    left_name: str = "left",
+    right_name: str = "right",
+    notes: list[str] | None = None,
+) -> MateReport:
+    """对两份连接器清单做逐针对拍（同工程多板与两工程共用）。"""
+    notes = list(notes or [])
 
     if connector:
         ls = [s for s in ls if s.designator.upper() == connector.upper()]
@@ -178,7 +191,7 @@ def mate(left: Project, right: Project, connector: str | None = None) -> MateRep
 
     lspec, rspec = ls[0], rs[0]
     report = MateReport(
-        left=left.name, right=right.name, connector=lspec.designator,
+        left=left_name, right=right_name, connector=lspec.designator,
         pins_compared=min(len(lspec.pins), len(rspec.pins)), notes=notes,
     )
 

@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,13 @@ class Sheet:
     title: str
     schematic_uuid: str
     path: Path | None = None
+
+
+@dataclass(slots=True)
+class Board:
+    uuid: str
+    title: str
+    sheets: list[Path] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -56,6 +63,34 @@ class Project:
 
     def pcb_files(self) -> list[Path]:
         return sorted((self.root / "pcb").glob("*.epcb2")) if (self.root / "pcb").is_dir() else []
+
+    def boards(self) -> list[Board]:
+        """按清单里的 `profile.boards` 分板，每块板带上它自己的原理图页。
+
+        清单结构：`boards{uuid,title}` → `schematics{uuid,name,board}` → `sheets{schematic_uuid}`。
+        没有 `boards` 的工程返回空列表，调用方退回单板处理。
+        """
+        profile = self.manifest.get("profile") or {}
+        schematics = profile.get("schematics") or {}
+        raw_boards = profile.get("boards") or {}
+
+        by_board: dict[str, list[Path]] = {}
+        for sheet in self.sheets():
+            if sheet.path is None:
+                continue
+            board_uuid = str((schematics.get(sheet.schematic_uuid) or {}).get("board") or "")
+            by_board.setdefault(board_uuid, []).append(sheet.path)
+
+        out: list[Board] = []
+        for uuid, info in raw_boards.items():
+            out.append(Board(uuid=str(uuid), title=str(info.get("title", "")), sheets=by_board.get(str(uuid), [])))
+
+        # 清单没登记但确实有图纸的 board（少数工程），补上以免丢数据
+        known = {b.uuid for b in out}
+        for board_uuid, sheets in by_board.items():
+            if board_uuid and board_uuid not in known:
+                out.append(Board(uuid=board_uuid, title=board_uuid, sheets=sheets))
+        return out
 
     def sheet_files(self) -> list[Path]:
         """所有可解析的原理图页。

@@ -65,8 +65,32 @@ def cmd_mate(args: argparse.Namespace) -> int:
     from . import mate as mate_mod
 
     left = project.load(Path(args.left))
-    right = project.load(Path(args.right))
-    report = mate_mod.mate(left, right, args.connector)
+
+    if getattr(args, "boards", None):
+        # 同一工程内的两块板：mate <工程> --boards "板A,板B"
+        names = [n.strip() for n in args.boards.split(",") if n.strip()]
+        if len(names) != 2:
+            print("--boards 需要两个板名，逗号分隔")
+            return 2
+        board_list = left.boards()
+        picked = []
+        for name in names:
+            hit = [b for b in board_list if b.title == name or b.uuid == name]
+            if not hit:
+                print(f"找不到板卡 {name}；可用：{', '.join(b.title for b in board_list) or '(无)'}")
+                return 2
+            picked.append(hit[0])
+        a, b = picked
+        la, lia = spec.build_specs(left, a.sheets)
+        lb, lib = spec.build_specs(left, b.sheets)
+        report = mate_mod.mate_specs(la, lb, args.connector, a.title, b.title, lia + lib)
+    else:
+        if not args.right:
+            print("需要第二个工程目录，或用 --boards \"板A,板B\" 检查同一工程内的两块板")
+            return 2
+        right = project.load(Path(args.right))
+        report = mate_mod.mate(left, right, args.connector)
+
     text = mate_mod.render(report)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
@@ -157,9 +181,10 @@ def main(argv: list[str] | None = None) -> int:
     p_spec.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_spec.set_defaults(func=cmd_spec)
 
-    p_mate = sub.add_parser("mate", help="两块板对接检查")
+    p_mate = sub.add_parser("mate", help="两块板对接检查（两个工程，或同一工程的两块板）")
     p_mate.add_argument("left", help="主板工程目录")
-    p_mate.add_argument("right", help="对板工程目录")
+    p_mate.add_argument("right", nargs="?", help="对板工程目录（用 --boards 时可省略）")
+    p_mate.add_argument("--boards", help="同一工程内的两块板，逗号分隔，如 \"Board1,Board2\"")
     p_mate.add_argument("--connector", "-c", help="连接器位号，如 J1")
     p_mate.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_mate.set_defaults(func=cmd_mate)

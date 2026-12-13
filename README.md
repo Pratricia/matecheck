@@ -51,8 +51,11 @@ matecheck doctor path/to/board
 # 导出连接器接口规格书
 matecheck spec path/to/board --connector J1 --out spec.md
 
-# 两块板对接检查
+# 两块板对接检查（两个工程）
 matecheck mate path/to/main path/to/base --connector J1 --out mate.md
+
+# 同一工程内的两块板
+matecheck mate path/to/project --boards "主板,底板" --connector J1 --out mate.md
 
 # 模型解释（只解释引擎结论，禁止自算数字）
 matecheck explain path/to/main path/to/base -v deepseek --case bad_power -o records
