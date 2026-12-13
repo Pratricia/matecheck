@@ -25,13 +25,24 @@ from matecheck.project import load  # noqa: E402
 from matecheck.spec import build_specs  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "oshwhub"
+SCAN_VERSION = 2
 
 
-def _near_miss(path: Path) -> list[str]:
+def _sig(path: Path) -> str:
+    total = 0
+    count = 0
+    for f in path.rglob("*"):
+        if f.is_file():
+            total += f.stat().st_size
+            count += 1
+    return f"{SCAN_VERSION}:{total}:{count}"
+
+
+def _near_miss(proj) -> list[str]:
     """名字明显是连接器、但没被识别出来的器件（真近似漏判）。"""
     from matecheck.analyze import build_components, is_connector
 
-    docs = [d for f in path.sheet_files() for d in parse_documents(f)]
+    docs = [d for f in proj.sheet_files() for d in parse_documents(f)]
     dev = {d.uuid: d.title for d in docs if d.doc_type == "DEVICE" and d.title}
     fp = {d.uuid: d.title for d in docs if d.doc_type == "FOOTPRINT" and d.title}
     out: list[str] = []
@@ -48,7 +59,7 @@ def _near_miss(path: Path) -> list[str]:
 
 
 def scan_one(path: Path) -> dict:
-    row = {"name": path.name, "ok": False}
+    row = {"name": path.name, "ok": False, "_sig": _sig(path)}
     t0 = time.time()
     try:
         proj = load(path)
@@ -70,7 +81,7 @@ def scan_one(path: Path) -> dict:
         if rep.components_with_designator == 0 and rep.docs > 0:
             flags.append("P2 无元件")
         else:
-            near = _near_miss(path)
+            near = _near_miss(proj)
             if near:
                 flags.append(f"P3 疑似漏判 {near[0]}")
         if specs and row["pins"] > 0 and row["landed"] == 0:
@@ -127,7 +138,25 @@ def render(rows: list[dict]) -> str:
 
 
 def main() -> int:
-    rows = [scan_one(d) for d in sorted(CORPUS.iterdir()) if d.is_dir()]
+    cache_path = ROOT / "corpus" / "cloud.json"
+    cached: dict[str, dict] = {}
+    if cache_path.exists():
+        try:
+            for row in json.loads(cache_path.read_text(encoding="utf-8")):
+                cached[row.get("name", "")] = row
+        except Exception:
+            cached = {}
+
+    rows = []
+    for d in sorted(CORPUS.iterdir()):
+        if not d.is_dir():
+            continue
+        sig = _sig(d)
+        hit = cached.get(d.name)
+        if hit and hit.get("_sig") == sig:
+            rows.append(hit)
+            continue
+        rows.append(scan_one(d))
     out = ROOT / "docs" / "CLOUD.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(rows), encoding="utf-8")
