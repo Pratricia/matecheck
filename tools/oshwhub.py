@@ -256,6 +256,56 @@ def cmd_batch(args) -> int:
     return 0
 
 
+def cmd_stat(args) -> int:
+    """对搜索结果按类型分类：标准版 / 旧版 / 无历史 / 可用。"""
+    counts = {"standard": 0, "old": 0, "no_branch": 0, "ok": 0, "error": 0}
+    rows: list[dict] = []
+    for page in range(1, args.pages + 1):
+        data = _post_json(
+            SEARCH,
+            {"type": "project", "keywords": args.keywords, "category": "", "sort": args.sort,
+             "page": page, "pageSize": args.limit},
+        )
+        part = ((data.get("result") or {}).get("lists")) or []
+        if not part:
+            break
+        rows.extend(part)
+
+    for r in rows:
+        origin = str(r.get("origin") or "").lower()
+        if origin not in ("pro", ""):
+            counts["standard"] += 1
+            continue
+        pid = str(r.get("uuid") or "")
+        try:
+            info = _json(f"{API}/projects/{pid}").get("result") or {}
+        except Exception:
+            counts["error"] += 1
+            continue
+        version = str(info.get("editorVersion") or "")
+        major = version.split(".")[0]
+        if major.isdigit() and int(major) < 4:
+            counts["old"] += 1
+            continue
+        try:
+            br = _json(f"{API}/projects/{pid}/branches?getStartNode=true&isNotPage=yes").get("result") or []
+            if isinstance(br, dict):
+                br = br.get("lists") or []
+            if not br:
+                counts["no_branch"] += 1
+                continue
+        except Exception:
+            counts["error"] += 1
+            continue
+        counts["ok"] += 1
+
+    total = sum(counts.values())
+    print(f"候选 {total} 个：{counts}")
+    if total:
+        print(f"可下载比例 {counts['ok'] / total:.1%}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -277,6 +327,13 @@ def main() -> int:
     p.add_argument("--sort", default="", choices=["", "new", "like", "recommend"])
     p.add_argument("--out", default="corpus/oshwhub")
     p.set_defaults(func=cmd_batch)
+
+    p = sub.add_parser("stat")
+    p.add_argument("keywords")
+    p.add_argument("--limit", type=int, default=60)
+    p.add_argument("--pages", type=int, default=1)
+    p.add_argument("--sort", default="new")
+    p.set_defaults(func=cmd_stat)
 
     args = ap.parse_args()
     return args.func(args)
