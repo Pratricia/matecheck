@@ -41,22 +41,18 @@ def classify(net: str | None) -> str:
 
 def build_specs(project: Project) -> tuple[list[ConnectorSpec], list[str]]:
     pages: list[Document] = []
-    for sheet in project.sheets():
-        if sheet.path is not None:
-            pages.extend(d for d in parse_documents(sheet.path) if d.doc_type == "SCH_PAGE")
+    parsed: list[Document] = []
+    for path in project.sheet_files():
+        parsed.extend(parse_documents(path))
+    pages = [d for d in parsed if d.doc_type == "SCH_PAGE"]
 
     issues: list[str] = []
     specs: list[ConnectorSpec] = []
+    symbol_by_uuid = {d.uuid: d for d in parsed if d.doc_type == "SYMBOL"}
 
     for page in pages:
-        symbol_by_uuid = {}
-        for sheet in project.sheets():
-            if sheet.path is not None:
-                for d in parse_documents(sheet.path):
-                    if d.doc_type == "SYMBOL":
-                        symbol_by_uuid[d.uuid] = d
-
-        pin_map, pin_issues = resolve_pins(page, symbol_by_uuid)
+        symbol_by_uuid_page = symbol_by_uuid
+        pin_map, pin_issues = resolve_pins(page, symbol_by_uuid_page)
 
         from .analyze import build_components, is_mechanical  # 局部导入避免环
 

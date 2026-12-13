@@ -57,6 +57,18 @@ class Project:
     def pcb_files(self) -> list[Path]:
         return sorted((self.root / "pcb").glob("*.epcb2")) if (self.root / "pcb").is_dir() else []
 
+    def sheet_files(self) -> list[Path]:
+        """所有可解析的原理图页。
+
+        优先按清单映射（`profile.sheets` → `sch/<图名>/<页名>.esch2`）；
+        映射不成立时退化为 **glob `sch/**/*.esch2`**——真实工程里确实存在
+        清单与文件不严格对应的写法，缺了兜底会整体解析不到。
+        """
+        out = [s.path for s in self.sheets() if s.path is not None]
+        if not out and (self.root / "sch").is_dir():
+            out = sorted((self.root / "sch").rglob("*.esch2"))
+        return out
+
 
 def load(path: str | Path) -> Project:
     """接受工程目录，或目录里的 .eprj3 清单文件。"""
@@ -70,5 +82,12 @@ def load(path: str | Path) -> Project:
     else:
         manifest_path = p
         root = p.parent
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"{manifest_path.name} 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: {exc}"
+        ) from exc
+    if not isinstance(manifest, dict):
+        raise ValueError(f"{manifest_path.name} 顶层不是 JSON 对象，无法按 folder 格式解析")
     return Project(root=root, manifest_path=manifest_path, manifest=manifest)

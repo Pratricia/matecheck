@@ -1,0 +1,262 @@
+"""真实工程语料采集与批量跑测。
+
+用途：证明解析器在大量真实工程上稳定，而不是只在自家夹具上。
+
+用法：
+    python tools/corpus.py list   --limit 120          # 枚举候选工程
+    python tools/corpus.py fetch  --limit 100          # 只拉 .eprj3 清单 + sch/*.esch2
+    python tools/corpus.py run    --out docs/STABILITY.md
+
+只依赖 `gh`（已登录）与标准库。取回的文件放在 `corpus/`，不进版本库。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CORPUS = ROOT / "corpus"
+WORKLIST = CORPUS / "worklist.json"
+GH = shutil.which("gh") or "gh"
+
+
+def gh(*args: str, raw: bool = False) -> bytes:
+    try:
+        proc = subprocess.run([GH, *args], capture_output=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("gh 调用超时")
+    if proc.returncode != 0:
+        raise RuntimeError(f"gh {' '.join(args[:2])} 失败: {proc.stderr.decode('utf-8', 'replace')[:200]}")
+    return proc.stdout if raw else proc.stdout
+
+
+def gh_json(path: str):
+    return json.loads(gh("api", path).decode("utf-8"))
+
+
+@dataclass
+class ProjectRef:
+    repo: str
+    manifest: str  # 仓库内路径
+    default_branch: str = "HEAD"
+
+
+def search_repos(queries: list[str], pages: int = 2) -> list[str]:
+    seen: dict[str, int] = {}
+    for q in queries:
+        for page in range(1, pages + 1):
+            try:
+                data = gh_json(
+                    f"search/repositories?q={q}&per_page=100&page={page}&sort=stars"
+                )
+            except RuntimeError:
+                break
+            items = data.get("items") or []
+            if not items:
+                break
+            for it in items:
+                seen[it["full_name"]] = it.get("stargazers_count", 0)
+            if len(items) < 100:
+                break
+    return [name for name, _ in sorted(seen.items(), key=lambda kv: -kv[1])]
+
+
+def tree_paths(repo: str) -> list[str]:
+    data = gh_json(f"repos/{repo}/git/trees/HEAD?recursive=1")
+    return [t["path"] for t in data.get("tree", []) if t.get("type") == "blob"]
+
+
+def find_projects(repo: str) -> list[str]:
+    try:
+        paths = tree_paths(repo)
+    except RuntimeError:
+        return []
+    return [p for p in paths if p.endswith(".eprj3")]
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    CORPUS.mkdir(parents=True, exist_ok=True)
+    queries = ["eprj3", "lceda", "%E5%98%89%E7%AB%8B%E5%88%9BEDA"]
+    repos = search_repos(queries, pages=args.pages)
+    print(f"候选仓库 {len(repos)} 个，开始检查目录树…")
+    refs: list[ProjectRef] = []
+    for i, repo in enumerate(repos, 1):
+        projects = find_projects(repo)
+        for p in projects:
+            refs.append(ProjectRef(repo=repo, manifest=p))
+        if projects:
+            print(f"  [{i}/{len(repos)}] {repo}: {len(projects)} 个工程")
+        if len(refs) >= args.limit:
+            break
+        time.sleep(0.2)
+    WORKLIST.write_text(
+        json.dumps([r.__dict__ for r in refs], ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(f"共 {len(refs)} 个工程 -> {WORKLIST}")
+    return 0
+
+
+def fetch_file(repo: str, path: str, dest: Path) -> bool:
+    if dest.exists() and dest.stat().st_size:
+        return True
+    try:
+        data = gh("api", "-H", "Accept: application/vnd.github.raw",
+                  f"repos/{repo}/contents/{path}?ref=HEAD", raw=True)
+    except RuntimeError:
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    return True
+
+
+def sheet_paths(manifest_path: Path) -> list[str]:
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return []
+    profile = manifest.get("profile") or {}
+    schematics = profile.get("schematics") or {}
+    out = []
+    for info in (profile.get("sheets") or {}).values():
+        sch_uuid = str(info.get("schematic_uuid", ""))
+        name = str((schematics.get(sch_uuid) or {}).get("name", ""))
+        title = str(info.get("title", ""))
+        if name and title:
+            out.append(f"sch/{name}/{title}.esch2")
+    return out
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    refs = json.loads(WORKLIST.read_text(encoding="utf-8")) if WORKLIST.exists() else []
+    if not refs:
+        print("先运行 list")
+        return 1
+
+    by_repo: dict[str, list[str]] = {}
+    for ref in refs[: args.limit]:
+        by_repo.setdefault(ref["repo"], []).append(ref["manifest"])
+
+    ok = 0
+    for repo, manifests in by_repo.items():
+        try:
+            paths = tree_paths(repo)
+        except RuntimeError:
+            paths = []
+        local_root = CORPUS / repo.replace("/", "__")
+        for manifest in manifests:
+            dest = local_root / manifest
+            if not fetch_file(repo, manifest, dest):
+                print(f"  取清单失败 {repo}/{manifest}")
+                continue
+            prefix = manifest.rsplit("/", 1)[0] + "/" if "/" in manifest else ""
+            sheets = [p for p in paths if p.startswith(prefix) and p.endswith(".esch2")]
+            for sp in sheets:
+                fetch_file(repo, sp, local_root / sp)
+            ok += 1
+            if ok % 10 == 0:
+                print(f"  已取 {ok} 个工程")
+    print(f"取回 {ok} 个工程到 {CORPUS}")
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    sys.path.insert(0, str(ROOT))
+    from matecheck import analyze, project, spec
+
+    results = []
+    for manifest in CORPUS.rglob("*.eprj3"):
+        if ".git" in manifest.parts:
+            continue
+        row = {"project": str(manifest.relative_to(CORPUS)), "ok": False, "error": ""}
+        t0 = time.time()
+        try:
+            proj = project.load(manifest.parent)
+            rep = analyze.doctor(proj)
+            specs, issues = spec.build_specs(proj)
+            rows = sum(len(s.pins) for s in specs)
+            resolved = sum(s.resolved for s in specs)
+            row.update(
+                ok=True,
+                documents=rep.docs,
+                components=rep.components_with_designator,
+                connectors=len(specs),
+                nets=rep.distinct_nets,
+                connector_pins=rows,
+                resolved_pins=resolved,
+                issues=len(issues),
+            )
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {exc}"[:200]
+        row["seconds"] = round(time.time() - t0, 2)
+        results.append(row)
+
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render_report(results), encoding="utf-8")
+    (CORPUS / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    okn = sum(1 for r in results if r["ok"])
+    print(f"跑完 {len(results)} 个工程，成功 {okn}，失败 {len(results) - okn}")
+    return 0
+
+
+def render_report(results: list[dict]) -> str:
+    ok = [r for r in results if r["ok"]]
+    fail = [r for r in results if not r["ok"]]
+    pins = sum(r.get("connector_pins", 0) for r in ok)
+    resolved = sum(r.get("resolved_pins", 0) for r in ok)
+    lines = [
+        "# 真实工程批量验证",
+        "",
+        f"- 工程总数：**{len(results)}**",
+        f"- 解析成功：**{len(ok)}**",
+        f"- 解析失败：**{len(fail)}**",
+        f"- 连接器引脚总数：{pins}",
+        f"- 已解析到网络的引脚：{resolved}",
+    ]
+    if pins:
+        lines.append(f"- 引脚网络解析率：**{resolved / pins:.1%}**")
+    lines.append("")
+    if fail:
+        lines += ["## 失败工程", "", "| 工程 | 错误 |", "|---|---|"]
+        for r in fail[:40]:
+            lines.append(f"| `{r['project']}` | {r['error']} |")
+        lines.append("")
+    lines += ["## 明细（前 60 个）", "", "| 工程 | 文档块 | 元件 | 连接器 | 网络 | 针解析 | 耗时(s) |", "|---|---:|---:|---:|---:|---|---:|"]
+    for r in ok[:60]:
+        rate = f"{r['resolved_pins']}/{r['connector_pins']}" if r.get("connector_pins") else "—"
+        lines.append(
+            f"| `{r['project']}` | {r['documents']} | {r['components']} | {r['connectors']} | {r['nets']} | {rate} | {r['seconds']} |"
+        )
+    return "\n".join(lines)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("list")
+    p.add_argument("--limit", type=int, default=120)
+    p.add_argument("--pages", type=int, default=2)
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("fetch")
+    p.add_argument("--limit", type=int, default=100)
+    p.set_defaults(func=cmd_fetch)
+
+    p = sub.add_parser("run")
+    p.add_argument("--out", default="docs/STABILITY.md")
+    p.set_defaults(func=cmd_run)
+
+    args = ap.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -179,11 +179,10 @@ def is_connector(component: Component) -> bool:
 
 def doctor(project: Project) -> DoctorReport:
     docs_all: list[Document] = []
-    for sheet in project.sheets():
-        if sheet.path is not None:
-            from .esch2 import parse_documents  # 延迟导入，避免循环
+    from .esch2 import parse_documents  # 延迟导入，避免循环
 
-            docs_all.extend(parse_documents(sheet.path))
+    for path in project.sheet_files():
+        docs_all.extend(parse_documents(path))
 
     components: list[Component] = []
     net_owner_kind: dict[str, int] = {}
