@@ -28,6 +28,8 @@ def comp(designator: str, device: str, *, attrs: dict | None = None) -> Componen
         ("J2", "UART1_HDR"),
         ("J1", "TYPE-C 16PIN 2MD(073)"),
         ("CN1", "PZ254V-11-03P"),
+        ("U16", "XH2.54_4P_直插"),
+        ("U7", "WAFER-GH1.25-4PWB"),
     ],
 )
 def test_connector_recognised(designator: str, device: str) -> None:
@@ -41,6 +43,9 @@ def test_connector_recognised(designator: str, device: str) -> None:
         ("U3", "AMS1117-3.3"),
         ("R1", "0402WGF5101TCE"),
         ("U1", "USB_HUB_IC"),            # 名字带 USB 但位号不是连接器位号
+        ("L1", "FXL0630-4R7-M"),         # 电感
+        ("Q21", "TPH1R403NL_1"),         # MOSFET（名字里有 PH1，但不是 XH2.54 这种系列）
+        ("U3", "ANT-F-1-2.4G-1.6mmFR4-WCH"),  # 天线，名字里有 1.6mm
     ],
 )
 def test_not_connector(designator: str, device: str) -> None:

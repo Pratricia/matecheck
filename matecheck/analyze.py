@@ -167,7 +167,9 @@ def is_mechanical(component: Component) -> bool:
 
 
 _CONN_STRONG = re.compile(
-    r"DIMM|SODIMM|HEADER|HDR|RJ45|SATA|PCIE|HDMI|TYPE-?C|FPC|排针|排母|端子|插座|接线座",
+    r"DIMM|SODIMM|HEADER|HDR|RJ45|SATA|PCIE|HDMI|TYPE-?C|FPC|WAFER|"
+    r"(XH|PH|ZH|GH|SH|MX|PZ)\d+\.\d+|"  # XH2.54 / GH1.25 这类系列名（带间距）
+    r"排针|排母|端子|插座|接线座",
     re.I,
 )
 _CONN_WEAK = re.compile(

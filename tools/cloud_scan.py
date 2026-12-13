@@ -25,7 +25,7 @@ from matecheck.project import load  # noqa: E402
 from matecheck.spec import build_specs  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "oshwhub"
-SCAN_VERSION = 2
+SCAN_VERSION = 3
 
 
 def _sig(path: Path) -> str:
