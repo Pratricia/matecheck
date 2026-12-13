@@ -166,16 +166,28 @@ def is_mechanical(component: Component) -> bool:
     return any(m.upper() in hay.upper() for m in markers)
 
 
+_CONN_DEVICE = re.compile(
+    r"HDR|HEADER|CONN|USB|TYPE-?C|MICRO-?USB|FPC|PZ|PH\d|XH\d|ZH\d|"
+    r"\d\.\d{1,2}\s*MM|排针|排母|端子|插座|接线座",
+    re.I,
+)
+_CONN_DESIG = re.compile(r"^(J|CN|CON|X)(?=\d|_)", re.I)
+
+
 def is_connector(component: Component) -> bool:
-    """只看结构线索，不看 Description（MCU 描述里也常出现 USB 字样，会误报）。"""
+    """两条独立证据：器件属性里的品类，或"位号 + 名称结构"。
+
+    - 属性路径：`Type` / `LCSC Part Name` 明确是连接器类
+    - 结构路径：位号以 J/CN/CON/X 开头 **且** 器件名含 HDR/USB/2.54 等结构词
+      （真实工程里器件名写法很杂：`USB_C`、`HDR_2P`、`2.54mm 1*2P`）
+    """
     kind = f"{component.attrs.get('Type', '')} {component.attrs.get('LCSC Part Name', '')}".upper()
     if any(h in kind for h in ("排针", "排母", "连接器", "简牛", "端子", "插座", "FPC", "TYPE-C", "USB-C")):
         return True
-    name = f"{component.device} {component.footprint}".upper()
-    return any(
-        h in name
-        for h in ("PZ2.54", "PH2.0", "XH2.54", "ZH1.5", "HDR-", "HEADER", "TYPE-C", "USB-C", "FPC")
-    )
+    name = f"{component.device} {component.footprint}"
+    if _CONN_DEVICE.search(name) and _CONN_DESIG.match(component.designator or ""):
+        return True
+    return False
 
 
 def doctor(project: Project) -> DoctorReport:
