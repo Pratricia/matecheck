@@ -51,7 +51,7 @@
 
 ## 不变量（比"不报错"更硬）
 
-`python tools/invariants.py` 对每个工程检查：
+`python tools/invariants.py` 对每个工程检查（也内置于 `tools/cloud_scan.py`，一次解析同时出统计与不变量）：
 
 | 编号 | 不变量 | 含义 |
 |---|---|---|
