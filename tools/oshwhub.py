@@ -208,11 +208,23 @@ def cmd_find(args) -> int:
 
 
 def cmd_batch(args) -> int:
-    data = _post_json(
-        SEARCH,
-        {"type": "project", "keywords": args.keywords, "category": "", "sort": "", "page": 1, "pageSize": args.limit},
-    )
-    rows = ((data.get("result") or {}).get("lists")) or []
+    rows: list[dict] = []
+    for page in range(1, args.pages + 1):
+        data = _post_json(
+            SEARCH,
+            {
+                "type": "project",
+                "keywords": args.keywords,
+                "category": "",
+                "sort": args.sort,
+                "page": page,
+                "pageSize": args.limit,
+            },
+        )
+        batch_rows = ((data.get("result") or {}).get("lists")) or []
+        if not batch_rows:
+            break
+        rows.extend(batch_rows)
     pro = [r for r in rows if str(r.get("origin") or "").lower() in ("pro", "")]
     skipped_std = len(rows) - len(pro)
     if skipped_std:
@@ -260,7 +272,9 @@ def main() -> int:
 
     p = sub.add_parser("batch")
     p.add_argument("keywords")
-    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--limit", type=int, default=20, help="每页条数")
+    p.add_argument("--pages", type=int, default=1, help="翻页数")
+    p.add_argument("--sort", default="", choices=["", "new", "like", "recommend"])
     p.add_argument("--out", default="corpus/oshwhub")
     p.set_defaults(func=cmd_batch)
 

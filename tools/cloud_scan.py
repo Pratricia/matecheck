@@ -19,10 +19,32 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from matecheck.analyze import doctor  # noqa: E402
+from matecheck.analyze import _CONN_STRONG, _CONN_WEAK  # noqa: E402
+from matecheck.esch2 import parse_documents  # noqa: E402
 from matecheck.project import load  # noqa: E402
 from matecheck.spec import build_specs  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "oshwhub"
+
+
+def _near_miss(path: Path) -> list[str]:
+    """名字明显是连接器、但没被识别出来的器件（真近似漏判）。"""
+    from matecheck.analyze import build_components, is_connector
+
+    docs = [d for f in path.sheet_files() for d in parse_documents(f)]
+    dev = {d.uuid: d.title for d in docs if d.doc_type == "DEVICE" and d.title}
+    fp = {d.uuid: d.title for d in docs if d.doc_type == "FOOTPRINT" and d.title}
+    out: list[str] = []
+    for d in docs:
+        if d.doc_type != "SCH_PAGE":
+            continue
+        for c in build_components(d, dev, fp):
+            if not c.designator or is_connector(c):
+                continue
+            name = f"{c.device} {c.footprint}"
+            if _CONN_STRONG.search(name) or _CONN_WEAK.search(name):
+                out.append(f"{c.designator}={c.device}")
+    return out[:3]
 
 
 def scan_one(path: Path) -> dict:
@@ -47,8 +69,10 @@ def scan_one(path: Path) -> dict:
         flags = []
         if rep.components_with_designator == 0 and rep.docs > 0:
             flags.append("P2 无元件")
-        elif rep.components_with_designator >= 20 and len(specs) == 0:
-            flags.append("P3 疑似漏判连接器")
+        else:
+            near = _near_miss(path)
+            if near:
+                flags.append(f"P3 疑似漏判 {near[0]}")
         if specs and row["pins"] > 0 and row["landed"] == 0:
             flags.append("P4 引脚未落地")
         if rep.bad_lines:

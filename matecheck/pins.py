@@ -151,6 +151,47 @@ def resolve_pins(
     result: dict[str, list[ResolvedPin]] = {}
     issues: list[str] = []
 
+    def _place(lx: float, ly: float, cx: float, cy: float, rot: float, mirror: bool, sign: int) -> tuple[float, float]:
+        if mirror:
+            lx = -lx
+        dx, dy = _rotate(lx, ly, sign * rot)
+        return cx + dx, cy + dy
+
+    def _score(sign: int) -> int:
+        hits = 0
+        for eid, body in page.by_type("COMPONENT"):
+            sym_uuid = str(page.attr_value(eid, "Symbol") or "")
+            sym = symbol_by_uuid.get(sym_uuid) or symbol_by_name.get(device_of.get(eid, ""))
+            if sym is None:
+                continue
+            cx = float(body.get("x", 0) or 0)
+            cy = float(body.get("y", 0) or 0)
+            rot = float(body.get("rotation", 0) or 0) % 360
+            mirror = bool(body.get("isMirror"))
+            for _, pb in sym.by_type("PIN"):
+                px, py = _place(
+                    float(pb.get("x", 0) or 0), float(pb.get("y", 0) or 0),
+                    cx, cy, rot, mirror, sign,
+                )
+                if any_index.lookup(px, py):
+                    hits += 1
+        return hits
+
+    # 不同工程/图纸的旋转方向约定不一致（逆时针或顺时针），按页校准。
+    # 先按正向统计；命中过半就不必再试反向（大板能省一半时间）。
+    total_pins = 0
+    for eid, body in page.by_type("COMPONENT"):
+        sym = symbol_by_uuid.get(str(page.attr_value(eid, "Symbol") or "")) or symbol_by_name.get(
+            device_of.get(eid, "")
+        )
+        if sym is not None:
+            total_pins += sum(1 for _ in sym.by_type("PIN"))
+    sign = 1
+    if total_pins:
+        plus = _score(1)
+        if plus * 2 < total_pins and _score(-1) > plus:
+            sign = -1
+
     for eid, body in page.by_type("COMPONENT"):
         sym_uuid = str(page.attr_value(eid, "Symbol") or "")
         sym = symbol_by_uuid.get(sym_uuid)
@@ -164,15 +205,30 @@ def resolve_pins(
         rot = float(body.get("rotation", 0) or 0) % 360
         mirror = bool(body.get("isMirror"))
 
-        pins: list[ResolvedPin] = []
-        landed = 0
+        raw_pins = []
         for pin_id, pin_body in sym.by_type("PIN"):
             lx = float(pin_body.get("x", 0) or 0)
             ly = float(pin_body.get("y", 0) or 0)
-            if mirror:
-                lx = -lx
-            dx, dy = _rotate(lx, ly, rot)
-            px, py = cx + dx, cy + dy
+            ln = float(pin_body.get("length", 0) or 0)
+            pr = float(pin_body.get("rotation", 0) or 0)
+            tip = (
+                lx + ln * math.cos(math.radians(pr)),
+                ly + ln * math.sin(math.radians(pr)),
+            )
+            raw_pins.append((pin_id, lx, ly, tip))
+
+        def placed(point: tuple[float, float]) -> tuple[float, float]:
+            return _place(point[0], point[1], cx, cy, rot, mirror, sign)
+
+        # 不同库对「引脚连接点」的约定不一致：根部或末端。逐器件选自洽的那个。
+        root_hits = sum(1 for _, lx, ly, _ in raw_pins if any_index.lookup(*placed((lx, ly))))
+        tip_hits = sum(1 for _, _, _, (tx, ty) in raw_pins if any_index.lookup(*placed((tx, ty))))
+        use_tip = tip_hits > root_hits
+
+        pins: list[ResolvedPin] = []
+        landed = 0
+        for pin_id, lx, ly, tip in raw_pins:
+            px, py = placed(tip if use_tip else (lx, ly))
             number = str(sym.attr_value(pin_id, "Pin Number") or "").strip()
             name = str(sym.attr_value(pin_id, "Pin Name") or "").strip()
             landed_hit = any_index.lookup(px, py) is not None
