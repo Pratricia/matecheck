@@ -206,29 +206,57 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _pct(values: list[float], p: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    idx = min(len(ordered) - 1, max(0, int(round(p * (len(ordered) - 1)))))
+    return ordered[idx]
+
+
 def render_report(results: list[dict]) -> str:
     ok = [r for r in results if r["ok"]]
     fail = [r for r in results if not r["ok"]]
     pins = sum(r.get("connector_pins", 0) for r in ok)
     resolved = sum(r.get("resolved_pins", 0) for r in ok)
+    times = [r["seconds"] for r in results if r.get("seconds") is not None]
+    total = len(results) or 1
+
     lines = [
         "# 真实工程批量验证",
         "",
         f"- 工程总数：**{len(results)}**",
-        f"- 解析成功：**{len(ok)}**",
+        f"- 解析成功：**{len(ok)}**（{len(ok) / total:.1%}）",
         f"- 解析失败：**{len(fail)}**",
         f"- 连接器引脚总数：{pins}",
         f"- 已解析到网络的引脚：{resolved}",
     ]
     if pins:
         lines.append(f"- 引脚网络解析率：**{resolved / pins:.1%}**")
-    lines.append("")
+    if times:
+        lines.append(
+            f"- 单工程耗时：中位 {_pct(times, 0.5):.2f}s / p95 {_pct(times, 0.95):.2f}s / 最慢 {max(times):.2f}s"
+        )
+
     if fail:
-        lines += ["## 失败工程", "", "| 工程 | 错误 |", "|---|---|"]
+        cats: dict[str, int] = {}
+        for r in fail:
+            key = (r["error"].split(":")[0] or "未知").strip()
+            cats[key] = cats.get(key, 0) + 1
+        lines += ["", "## 失败分类", "", "| 类型 | 数量 |", "|---|---:|"]
+        for k, v in sorted(cats.items(), key=lambda kv: -kv[1]):
+            lines.append(f"| {k} | {v} |")
+        lines += ["", "## 失败明细", "", "| 工程 | 错误 |", "|---|---|"]
         for r in fail[:40]:
             lines.append(f"| `{r['project']}` | {r['error']} |")
-        lines.append("")
-    lines += ["## 明细（前 60 个）", "", "| 工程 | 文档块 | 元件 | 连接器 | 网络 | 针解析 | 耗时(s) |", "|---|---:|---:|---:|---:|---|---:|"]
+
+    lines += [
+        "",
+        "## 明细（前 60 个）",
+        "",
+        "| 工程 | 文档块 | 元件 | 连接器 | 网络 | 针解析 | 耗时(s) |",
+        "|---|---:|---:|---:|---:|---|---:|",
+    ]
     for r in ok[:60]:
         rate = f"{r['resolved_pins']}/{r['connector_pins']}" if r.get("connector_pins") else "—"
         lines.append(
