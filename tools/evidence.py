@@ -66,12 +66,12 @@ def run_board(project_dir: Path, designator: str, pins) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         base = build_project(Path(tmp) / "mate_clean", "mate_clean", designator, pins)
         left = load(project_dir)
-        clean = mate_mod.mate(left, load(base))
+        clean = mate_mod.mate(left, load(base), designator)
 
         bad_pin, bad_net, desc = inject_spec(pins)
         bad_pins = [(n, bad_net if n == bad_pin else net, name) for n, net, name in pins]
         bad = build_project(Path(tmp) / "mate_bad", "mate_bad", designator, bad_pins)
-        injected = mate_mod.mate(left, load(bad))
+        injected = mate_mod.mate(left, load(bad), designator)
 
     hit = [f for f in injected.findings if f.pin == bad_pin and f.severity == "BLOCK"]
     return {
@@ -96,15 +96,13 @@ def inject_spec(pins):
     if grounds:
         num, net = grounds[0]
         return num, "+5V", f"{net} → +5V（电源对地）"
-    # 只有信号针：把某个定向信号改成同向的另一个名字 → 未交叉
+    # 只有信号针：把某个"能识别出方向"的信号改成同向的另一个名字 → 未交叉
+    from matecheck.mate import direction
+
     for num, net, _ in pins:
-        if not net:
+        if not net or direction(net) is None:
             continue
-        up = net.upper()
-        if any(t in up for t in ("TX", "MOSI", "SCL", "CS", "CLK")):
-            return num, net + "_ALT", f"{net} → {net}_ALT（同向未交叉）"
-        if any(t in up for t in ("RX", "MISO", "SDA")):
-            return num, net + "_ALT", f"{net} → {net}_ALT（同向未交叉）"
+        return num, net + "_ALT", f"{net} → {net}_ALT（同向未交叉）"
     return "", "", ""
 
 

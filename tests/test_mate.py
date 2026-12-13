@@ -103,6 +103,17 @@ def test_unnamed_pins_are_reported_not_silently_passed(tmp_path: Path) -> None:
     assert any("未参与比对" in n for n in report.notes)
 
 
+def test_direction_tokens_cover_real_names() -> None:
+    """SWCLK / I2S_BCLK 这类没有下划线的名字也要认。"""
+    assert mate_mod.direction("SWCLK") == "out"
+    assert mate_mod.direction("I2S_BCLK") == "out"
+    assert mate_mod.direction("UART1_TX") == "out"
+    assert mate_mod.direction("UART1_RX") == "in"
+    assert mate_mod.direction("MOSI") == "out"
+    assert mate_mod.direction("MISO") == "in"
+    assert mate_mod.direction("VBUS") is None
+
+
 def test_diff_polarity(tmp_path: Path) -> None:
     left, right = _pair(
         tmp_path,

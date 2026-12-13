@@ -21,8 +21,9 @@ from .project import Project
 _VOLT_RE = re.compile(r"(\d+)[Vv](\d+)?")
 _ALIAS = {"VBUS": 5.0, "VIN": None, "VBAT": None}
 _GROUND = ("GND", "AGND", "DGND", "EARTH")
-_TX = ("TX", "TXD", "DO", "MOSI", "SCL", "SCK", "SCLK", "CS", "CLK")
-_RX = ("RX", "RXD", "DI", "MISO", "SDA")
+_TX = ("TX", "TXD", "TXO", "DO", "MOSI", "SCL", "SCK", "SCLK", "SWCLK", "BCLK", "MCLK", "CLK", "CS", "SS", "SDO", "PWM", "LED")
+_RX = ("RX", "RXD", "DI", "MISO", "SDA", "INT", "ADC", "SWDIO")
+_WORD = re.compile(r"[A-Z]+")
 
 
 @dataclass(slots=True)
@@ -77,13 +78,14 @@ def is_ground(net: str | None) -> bool:
 
 
 def direction(net: str | None) -> str | None:
+    """从网络名判断方向。按大写单词切分，`UART1_TX`、`SWCLK`、`I2S_BCLK` 都能认。"""
     if not net:
         return None
-    up = net.upper()
-    if any(f"_{h}" in up or up.endswith(h) for h in _TX):
-        return "out"
-    if any(f"_{h}" in up or up.endswith(h) for h in _RX):
-        return "in"
+    for token in _WORD.findall(net.upper()):
+        if token in _TX:
+            return "out"
+        if token in _RX:
+            return "in"
     return None
 
 
