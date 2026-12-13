@@ -205,8 +205,12 @@ def cmd_batch(args) -> int:
         {"type": "project", "keywords": args.keywords, "category": "", "sort": "", "page": 1, "pageSize": args.limit},
     )
     rows = ((data.get("result") or {}).get("lists")) or []
+    pro = [r for r in rows if str(r.get("origin") or "").lower() in ("pro", "")]
+    skipped_std = len(rows) - len(pro)
+    if skipped_std:
+        print(f"跳过标准版工程 {skipped_std} 个（无 .eprj3）")
     ok = 0
-    for r in rows:
+    for r in pro:
         pid = str(r.get("uuid") or "")
         path = str(r.get("path") or "")
         if not pid or not path:
@@ -222,7 +226,7 @@ def cmd_batch(args) -> int:
             print(f"  ok {name} ({len(log)//1024} KB)")
         except Exception as exc:
             print(f"  跳过 {name}: {exc}")
-    print(f"完成 {ok}/{len(rows)}")
+    print(f"完成 {ok}/{len(pro)}")
     return 0
 
 
