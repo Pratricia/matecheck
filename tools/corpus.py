@@ -86,19 +86,29 @@ def cmd_list(args: argparse.Namespace) -> int:
     queries = ["eprj3", "lceda", "%E5%98%89%E7%AB%8B%E5%88%9BEDA"]
     repos = search_repos(queries, pages=args.pages)
     print(f"候选仓库 {len(repos)} 个，开始检查目录树…")
-    refs: list[ProjectRef] = []
-    for i, repo in enumerate(repos, 1):
-        projects = find_projects(repo)
-        for p in projects:
-            refs.append(ProjectRef(repo=repo, manifest=p))
-        if projects:
-            print(f"  [{i}/{len(repos)}] {repo}: {len(projects)} 个工程")
-        if len(refs) >= args.limit:
-            break
-        time.sleep(0.2)
-    WORKLIST.write_text(
-        json.dumps([r.__dict__ for r in refs], ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    def inspect(repo: str):
+        try:
+            paths = tree_paths(repo)
+        except RuntimeError:
+            return repo, [], []
+        return repo, [p for p in paths if p.endswith(".eprj3")], paths
+
+    refs: list[dict] = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for i, (repo, projects, paths) in enumerate(pool.map(inspect, repos), 1):
+            for manifest in projects:
+                prefix = manifest.rsplit("/", 1)[0] + "/" if "/" in manifest else ""
+                sheets = [p for p in paths if p.startswith(prefix) and p.endswith(".esch2")]
+                refs.append({"repo": repo, "manifest": manifest, "sheets": sheets})
+            if projects:
+                print(f"  [{i}/{len(repos)}] {repo}: {len(projects)} 个工程")
+            if len(refs) >= args.limit:
+                break
+
+    WORKLIST.write_text(json.dumps(refs, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"共 {len(refs)} 个工程 -> {WORKLIST}")
     return 0
 
@@ -158,17 +168,21 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         print("先运行 list")
         return 1
 
-    by_repo: dict[str, list[str]] = {}
+    by_repo: dict[str, list[dict]] = {}
     for ref in refs[: args.limit]:
-        by_repo.setdefault(ref["repo"], []).append(ref["manifest"])
+        by_repo.setdefault(ref["repo"], []).append(ref)
 
     tasks = []
-    for repo, manifests in by_repo.items():
-        try:
-            paths = tree_paths(repo)
-        except RuntimeError:
-            paths = []
-        tasks.append((repo, manifests, paths))
+    for repo, items in by_repo.items():
+        sheets: list[str] = []
+        for it in items:
+            sheets.extend(it.get("sheets") or [])
+        if not sheets:
+            try:
+                sheets = tree_paths(repo)
+            except RuntimeError:
+                sheets = []
+        tasks.append((repo, [it["manifest"] for it in items], sheets))
 
     ok = 0
     deadline = time.time() + args.deadline if args.deadline else 0.0
