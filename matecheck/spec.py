@@ -48,6 +48,7 @@ def build_specs(project: Project) -> tuple[list[ConnectorSpec], list[str]]:
 
     issues: list[str] = []
     specs: list[ConnectorSpec] = []
+    seen_designators: set[str] = set()
     symbol_by_uuid = {d.uuid: d for d in parsed if d.doc_type == "SYMBOL"}
 
     for page in pages:
@@ -63,17 +64,34 @@ def build_specs(project: Project) -> tuple[list[ConnectorSpec], list[str]]:
             if not any(i.startswith(f"{d}:") for d in mechanical)
         )
 
+        groups: dict[str, list] = {}
         for comp in comps:
             if not comp.designator or not is_connector(comp):
                 continue
-            pins = pin_map.get(comp.element_id, [])
+            groups.setdefault(comp.designator, []).append(comp)
+
+        for designator, group in groups.items():
+            merged: dict[str, object] = {}
+            order: list[str] = []
+            for comp in group:
+                for p in pin_map.get(comp.element_id, []):
+                    key = p.number or f"@{p.x},{p.y}"
+                    if key not in merged:
+                        order.append(key)
+                        merged[key] = p
+                    elif merged[key].net is None and p.net:
+                        merged[key] = p
+            if not merged:
+                continue
+            base = group[0]
+            pins = [merged[k] for k in order]
             resolved = sum(1 for p in pins if p.net)
             landed = sum(1 for p in pins if p.landed)
             specs.append(
                 ConnectorSpec(
-                    designator=comp.designator,
-                    device=comp.device,
-                    footprint=comp.footprint,
+                    designator=designator,
+                    device=base.device,
+                    footprint=base.footprint,
                     pins=sorted(pins, key=lambda p: _pin_key(p.number)),
                     resolved=resolved,
                     landed=landed,

@@ -168,24 +168,35 @@ def is_mechanical(component: Component) -> bool:
 
 _CONN_DEVICE = re.compile(
     r"HDR|HEADER|CONN|USB|TYPE-?C|MICRO-?USB|FPC|PZ|PH\d|XH\d|ZH\d|"
-    r"\d\.\d{1,2}\s*MM|排针|排母|端子|插座|接线座",
+    r"\d\.\d{1,2}\s*MM|DIMM|PCIE|SATA|HDMI|RJ45|LINEAR|排针|排母|端子|插座|接线座",
     re.I,
 )
-_CONN_DESIG = re.compile(r"^(J|CN|CON|X)(?=\d|_)", re.I)
+_CONN_DESIG = re.compile(
+    r"^(J|CN|CON|X|DIMM|PCIE|SATA|HDMI|LAN|RJ45|AUDIO|FAN|ATX|DEBUG|DC|SIM|TF|SD)(?=\d|_)",
+    re.I,
+)
+# IC / 模块的位号前缀：名字里带 USB 也不能当连接器
+_IC_DESIG = re.compile(r"^(U|Q|IC|D|L|Y)\d", re.I)
 
 
 def is_connector(component: Component) -> bool:
-    """两条独立证据：器件属性里的品类，或"位号 + 名称结构"。
+    """三条独立证据，满足其一即可：
 
-    - 属性路径：`Type` / `LCSC Part Name` 明确是连接器类
-    - 结构路径：位号以 J/CN/CON/X 开头 **且** 器件名含 HDR/USB/2.54 等结构词
-      （真实工程里器件名写法很杂：`USB_C`、`HDR_2P`、`2.54mm 1*2P`）
+    1. 属性路径：`Type` / `LCSC Part Name` 明确是连接器类
+    2. 结构路径：连接器位号（J/CN/DIMM/HDMI…）+ 名称含结构词
+    3. 名称路径：名称是强结构词（HEADER / DIMM / RJ45 / 排针…），且位号不是 IC
+
+    真实工程里写法很杂：`USB_C`、`HDR_2P`、`2.54mm 1*2P`、`DDR4_1`、`HEADER 2X5 2.54MM`。
     """
     kind = f"{component.attrs.get('Type', '')} {component.attrs.get('LCSC Part Name', '')}".upper()
     if any(h in kind for h in ("排针", "排母", "连接器", "简牛", "端子", "插座", "FPC", "TYPE-C", "USB-C")):
         return True
+
     name = f"{component.device} {component.footprint}"
-    if _CONN_DEVICE.search(name) and _CONN_DESIG.match(component.designator or ""):
+    designator = component.designator or ""
+    if _CONN_DESIG.match(designator) and _CONN_DEVICE.search(name):
+        return True
+    if _CONN_DEVICE.search(name) and not _IC_DESIG.match(designator):
         return True
     return False
 
