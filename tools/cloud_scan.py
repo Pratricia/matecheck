@@ -25,7 +25,7 @@ from matecheck.project import load  # noqa: E402
 from matecheck.spec import build_specs  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "oshwhub"
-SCAN_VERSION = 5
+SCAN_VERSION = 6
 
 
 def _sig(path: Path) -> str:
@@ -77,6 +77,27 @@ def scan_one(path: Path) -> dict:
             issues=len(issues),
             seconds=round(time.time() - t0, 2),
         )
+
+        # 不变量（复用这次解析的结果，不额外读盘）
+        violations: list[str] = []
+        for s in specs:
+            if not (s.resolved <= s.landed <= s.total):
+                violations.append(f"I1 {s.designator}: {s.resolved}/{s.landed}/{s.total}")
+            for p in s.pins:
+                if p.net and not p.landed:
+                    violations.append(f"I2 {s.designator}.{p.number}")
+        designators = [s.designator for s in specs]
+        if len(designators) != len(set(designators)):
+            violations.append("I4 位号重复")
+        if specs:
+            try:
+                from matecheck import mate as mate_mod
+
+                if mate_mod.mate_specs(specs, specs, specs[0].designator).verdict != "通过":
+                    violations.append("I5 自对拍未通过")
+            except Exception as exc:  # noqa: BLE001
+                violations.append(f"I5 异常: {exc}"[:80])
+        row["violations"] = violations[:20]
         flags = []
         if rep.components_with_designator == 0 and rep.docs > 0:
             flags.append("P2 无元件")
@@ -88,8 +109,7 @@ def scan_one(path: Path) -> dict:
             flags.append("P4 引脚未落地")
         if rep.bad_lines:
             flags.append(f"P5 坏行 {rep.bad_lines}")
-        row["flags"] = flags
-    except Exception as exc:
+        row["flags"] = flags    except Exception as exc:
         row["error"] = f"{type(exc).__name__}: {exc}"[:160]
         row["flags"] = ["P1 解析异常"]
     return row
@@ -128,6 +148,15 @@ def render(rows: list[dict]) -> str:
                 f"| `{r['name']}` | {', '.join(r['flags'])} | {r.get('components', '—')} | "
                 f"{r.get('connectors', '—')} | {r.get('pins', '—')} |"
             )
+
+    broken = [r for r in ok if r.get("violations")]
+    lines += ["", "## 不变量违反（I1–I5）", ""]
+    if broken:
+        lines += ["| 工程 | 违反项 |", "|---|---|"]
+        for r in broken[:30]:
+            lines.append(f"| `{r['name']}` | {', '.join(r['violations'][:3])} |")
+    else:
+        lines.append(f"无。{len(ok)} 个工程全部通过 I1/I2/I4/I5。")
     lines += ["", "## 明细", "", "| 工程 | 文档块 | 元件 | 连接器 | 引脚 | 有网名 | 耗时(s) |", "|---|---:|---:|---:|---:|---:|---:|"]
     for r in sorted(ok, key=lambda x: -x.get("components", 0)):
         lines.append(
