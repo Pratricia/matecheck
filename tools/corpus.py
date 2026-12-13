@@ -29,7 +29,7 @@ GH = shutil.which("gh") or "gh"
 
 def gh(*args: str, raw: bool = False) -> bytes:
     try:
-        proc = subprocess.run([GH, *args], capture_output=True, timeout=90)
+        proc = subprocess.run([GH, *args], capture_output=True, timeout=45)
     except subprocess.TimeoutExpired:
         raise RuntimeError("gh 调用超时")
     if proc.returncode != 0:
