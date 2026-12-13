@@ -40,7 +40,11 @@ class WireNet:
 
 
 def _rotate(x: float, y: float, deg: float) -> tuple[float, float]:
-    a = math.radians(-deg)  # 顺时针
+    """器件旋转：逆时针为正。
+
+    已在真实工程上标定（`BAT1` rot=90：逆时针 4/4 命中导线，顺时针 0/4）。
+    """
+    a = math.radians(deg)
     c, s = math.cos(a), math.sin(a)
     return x * c - y * s, x * s + y * c
 

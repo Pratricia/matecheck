@@ -22,6 +22,7 @@ class ConnectorSpec:
     footprint: str
     pins: list[ResolvedPin]
     resolved: int
+    landed: int
     total: int
 
 
@@ -65,6 +66,7 @@ def build_specs(project: Project) -> tuple[list[ConnectorSpec], list[str]]:
                 continue
             pins = pin_map.get(comp.element_id, [])
             resolved = sum(1 for p in pins if p.net)
+            landed = sum(1 for p in pins if p.landed)
             specs.append(
                 ConnectorSpec(
                     designator=comp.designator,
@@ -72,6 +74,7 @@ def build_specs(project: Project) -> tuple[list[ConnectorSpec], list[str]]:
                     footprint=comp.footprint,
                     pins=sorted(pins, key=lambda p: _pin_key(p.number)),
                     resolved=resolved,
+                    landed=landed,
                     total=len(pins),
                 )
             )
@@ -91,7 +94,7 @@ def render_markdown(specs: list[ConnectorSpec], issues: list[str]) -> str:
         out.append(f"## {spec.designator} · {spec.device or '未知器件'}")
         if spec.footprint:
             out.append(f"封装：`{spec.footprint}`")
-        out.append(f"解析：{spec.resolved}/{spec.total} 针已定位网络")
+        out.append(f"解析：{spec.resolved}/{spec.total} 针有网名（{spec.landed}/{spec.total} 针已连到导线）")
         out.append("")
         out.append("| 针 | 网络 | 分类 | 引脚名 |")
         out.append("|---:|---|---|---|")

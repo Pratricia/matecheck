@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 PIN_PITCH = 20.0
@@ -28,6 +29,7 @@ def build_project(
     designator: str,
     pins: list[tuple[str, str, str]],
     device: str = "HX PZ2.54-1x4P ZZ",
+    rotation: float = 0.0,
 ) -> Path:
     """pins: [(针号, 网络名, 引脚名)]。返回工程目录。"""
     root.mkdir(parents=True, exist_ok=True)
@@ -68,19 +70,23 @@ def build_project(
     lines += [
         _rec("DOCHEAD", "y", {"uuid": "page1", "docType": "SCH_PAGE", "editVersion": "4.1.117"}),
         _rec("META", "META", {"title": "P1", "docType": 20}),
-        _rec("COMPONENT", "c1", {"x": 0, "y": 0, "rotation": 0, "isMirror": False}),
+        _rec("COMPONENT", "c1", {"x": 0, "y": 0, "rotation": rotation, "isMirror": False}),
         _rec("ATTR", "c1d", {"key": "Designator", "value": designator, "parentId": "c1"}),
         _rec("ATTR", "c1s", {"key": "Symbol", "value": "sym1", "parentId": "c1"}),
         _rec("ATTR", "c1p", {"key": "Type", "value": "排针", "parentId": "c1"}),
     ]
+    a = math.radians(rotation)
+    ca, sa = math.cos(a), math.sin(a)
     for i, (number, net, pin_name) in enumerate(pins):
-        x = (i - (len(pins) - 1) / 2) * PIN_PITCH
+        x0 = (i - (len(pins) - 1) / 2) * PIN_PITCH
+        x = x0 * ca
+        y = x0 * sa
         wid = f"w{i + 1}"
         lines += [
             _rec("WIRE", wid, {"zIndex": 5 + i}),
             _rec("ATTR", f"{wid}n", {"key": "NET", "value": net, "parentId": wid}),
             _rec("LINE", f"l{i + 1}", {
-                "startX": x, "startY": 0, "endX": x, "endY": 20,
+                "startX": x, "startY": y, "endX": x, "endY": y + 20,
                 "lineGroup": wid, "yAxisDirection": "up",
             }),
         ]

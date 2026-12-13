@@ -65,6 +65,27 @@ def test_pin_on_wire_endpoint_gets_net(tmp_path: Path) -> None:
     assert issues == []
 
 
+def test_rotated_component_pins_resolve(tmp_path: Path) -> None:
+    """旋转 90° 的器件，引脚仍要落到导线上（真实工程 BAT1 回归）。"""
+    from matecheck.fixture import build_project
+    from matecheck.project import load
+
+    root = build_project(
+        tmp_path / "rot", "rot", "J1",
+        [("1", "+5V", "A"), ("2", "GND", "B")],
+        rotation=90.0,
+    )
+    proj = load(root)
+    from matecheck.spec import build_specs
+
+    specs, _ = build_specs(proj)
+    assert len(specs) == 1
+    spec = specs[0]
+    assert spec.total == 2
+    assert spec.resolved == 2, f"旋转器件引脚未解析: {[p.net for p in spec.pins]}"
+    assert spec.landed == 2
+
+
 def test_net_lookup_tolerance() -> None:
     from matecheck.pins import WireNet
 

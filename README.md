@@ -63,6 +63,7 @@ matecheck mate path/to/main path/to/base --connector J1 --out mate.md
 |---|---|---|---|---|
 | 1 | 工程自检 | `matecheck doctor fixtures/good_main` | 打印文档块、位号、网络、连接器数 | ✅ |
 | 2 | 接口规格书 | `matecheck spec fixtures/good_main` | J1 四针，网络与引脚名齐备 | ✅ |
+| 2b | 真实工程 | `matecheck spec <第三方工程>` | 10 个连接器、多数全解析，见 `docs/VALIDATION.md` | ✅ |
 | 3 | 对接通过 | `matecheck mate fixtures/good_main fixtures/good_base` | 判定「通过」 | ✅ |
 | 4 | 电源错位 | `matecheck mate fixtures/bad_power_main fixtures/bad_power_base` | 判 `POWER_CONFLICT`，指出针 1 为 5V↔3.3V | ✅ |
 | 5 | 电源对地 | 见 `tests/test_mate.py::test_power_to_ground_blocks` | 判 `POWER_TO_GROUND` | ✅ |
