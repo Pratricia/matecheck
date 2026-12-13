@@ -68,6 +68,22 @@ MCP 暴露三个只读工具：`matecheck_doctor` / `matecheck_spec` / `matechec
 
 退出码：`mate` 判"通过"返回 0，否则返回 1，可直接用于 CI 门禁。
 
+## 真实工程验证
+
+不是只在自家夹具上跑。仓库内含批量验证脚本，可从公开仓库抓取真实 `.eprj3` 工程并统计：
+
+```bash
+python tools/corpus.py list  --limit 150   # 枚举候选工程
+python tools/corpus.py fetch --limit 150 --jobs 8
+python tools/corpus.py run   --out docs/STABILITY.md
+```
+
+口径：只统计**带原理图页且有带位号元件**的工程；无页面、空夹具、非 folder 清单的工程跳过并单独计数。
+结果与失败明细见 [`docs/STABILITY.md`](docs/STABILITY.md)，支持范围见 [`docs/LIMITS.md`](docs/LIMITS.md)。
+
+单个工程的解析耗时：引脚→网络匹配使用网格索引（1.0 分桶、3×3 邻格），
+4 层参考设计（2432 个导线端点、2432 次查询）实测 **136.2 ms → 2.9 ms**。
+
 ## 验收表
 
 | # | 能力 | 命令 | 预期 | 状态 |
