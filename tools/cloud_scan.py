@@ -1,0 +1,119 @@
+"""扫描云工程语料，产出统计与"可疑工程"清单。
+
+可疑不是形容词，是四个可判定的条件：
+  P1 解析异常
+  P2 有文档但解析不出元件
+  P3 元件很多但一个连接器都没识别出（可能是漏判）
+  P4 连接器有引脚但一针都没落到导线上（几何/符号问题）
+  P5 存在坏行（文件截断/跨行）
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from matecheck.analyze import doctor  # noqa: E402
+from matecheck.project import load  # noqa: E402
+from matecheck.spec import build_specs  # noqa: E402
+
+CORPUS = ROOT / "corpus" / "oshwhub"
+
+
+def scan_one(path: Path) -> dict:
+    row = {"name": path.name, "ok": False}
+    t0 = time.time()
+    try:
+        proj = load(path)
+        rep = doctor(proj)
+        specs, issues = build_specs(proj)
+        row.update(
+            ok=True,
+            docs=rep.docs,
+            components=rep.components_with_designator,
+            connectors=len(specs),
+            pins=sum(s.total for s in specs),
+            named=sum(s.resolved for s in specs),
+            landed=sum(s.landed for s in specs),
+            bad_lines=rep.bad_lines,
+            issues=len(issues),
+            seconds=round(time.time() - t0, 2),
+        )
+        flags = []
+        if rep.components_with_designator == 0 and rep.docs > 0:
+            flags.append("P2 无元件")
+        elif rep.components_with_designator >= 20 and len(specs) == 0:
+            flags.append("P3 疑似漏判连接器")
+        if specs and row["pins"] > 0 and row["landed"] == 0:
+            flags.append("P4 引脚未落地")
+        if rep.bad_lines:
+            flags.append(f"P5 坏行 {rep.bad_lines}")
+        row["flags"] = flags
+    except Exception as exc:
+        row["error"] = f"{type(exc).__name__}: {exc}"[:160]
+        row["flags"] = ["P1 解析异常"]
+    return row
+
+
+def render(rows: list[dict]) -> str:
+    ok = [r for r in rows if r.get("ok")]
+    total = len(rows) or 1
+    pins = sum(r["pins"] for r in ok)
+    named = sum(r["named"] for r in ok)
+    landed = sum(r["landed"] for r in ok)
+    flagged = [r for r in rows if r.get("flags")]
+
+    lines = [
+        "# 立创开源广场工程批量验证",
+        "",
+        "数据来源：公开工程的历史索引（见 `docs/OSHWHUB.md`），解密后按 `.esch2` 日志解析。",
+        "",
+        f"- 工程数：**{len(rows)}**",
+        f"- 解析成功：**{len(ok)}**（{len(ok) / total:.1%}）",
+        f"- 失败：{len(rows) - len(ok)}",
+    ]
+    if ok:
+        lines += [
+            f"- 文档块合计：{sum(r['docs'] for r in ok)}",
+            f"- 元件合计：{sum(r['components'] for r in ok)}",
+            f"- 识别出连接器的工程：{sum(1 for r in ok if r['connectors'] > 0)}",
+            f"- 连接器引脚：{pins}",
+            f"- 已连到导线：**{landed}**（{landed / pins:.1%}）" if pins else "- 已连到导线：—",
+            f"- 其中有网名：**{named}**（{named / pins:.1%}）" if pins else "- 其中有网名：—",
+        ]
+    if flagged:
+        lines += ["", "## 可疑工程（待修）", "", "| 工程 | 标记 | 元件 | 连接器 | 引脚 |", "|---|---|---:|---:|---:|"]
+        for r in flagged:
+            lines.append(
+                f"| `{r['name']}` | {', '.join(r['flags'])} | {r.get('components', '—')} | "
+                f"{r.get('connectors', '—')} | {r.get('pins', '—')} |"
+            )
+    lines += ["", "## 明细", "", "| 工程 | 文档块 | 元件 | 连接器 | 引脚 | 有网名 | 耗时(s) |", "|---|---:|---:|---:|---:|---:|---:|"]
+    for r in sorted(ok, key=lambda x: -x.get("components", 0)):
+        lines.append(
+            f"| `{r['name'][:46]}` | {r['docs']} | {r['components']} | {r['connectors']} | "
+            f"{r['pins']} | {r['named']} | {r['seconds']} |"
+        )
+    return "\n".join(lines)
+
+
+def main() -> int:
+    rows = [scan_one(d) for d in sorted(CORPUS.iterdir()) if d.is_dir()]
+    out = ROOT / "docs" / "CLOUD.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render(rows), encoding="utf-8")
+    (ROOT / "corpus" / "cloud.json").write_text(
+        json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    ok = sum(1 for r in rows if r.get("ok"))
+    print(f"扫描 {len(rows)}，成功 {ok}，可疑 {sum(1 for r in rows if r.get('flags'))}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

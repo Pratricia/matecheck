@@ -79,20 +79,28 @@ def parse_ref(ref: str) -> tuple[str, str]:
     return uuids[0], path
 
 
+class SkipProject(RuntimeError):
+    """工程不可下载（旧版格式、无历史等），跳过即可。"""
+
+
 def project_branch(project_id: str) -> tuple[str, str, str]:
-    """返回 (path, branch_uuid, history_uuid)。"""
+    """返回 (path, branch_uuid, history_uuid)。旧版工程抛 SkipProject。"""
     data = _json(f"{API}/projects/{project_id}")
     info = data.get("result") or {}
     path = str(info.get("path") or "")
     if not path:
-        raise RuntimeError("工程缺少 path")
+        raise SkipProject("工程缺少 path")
+    version = str(info.get("editorVersion") or "")
+    major = version.split(".")[0] if version else ""
+    if major.isdigit() and int(major) < 4:
+        raise SkipProject(f"旧版工程（editorVersion {version}），无 .eprj3")
     branches = _json(f"{API}/projects/{project_id}/branches?getStartNode=true&isNotPage=yes")
     items = branches.get("result") or []
     if isinstance(items, dict):
         items = items.get("lists") or []
     main = next((b for b in items if b.get("name") == "main"), items[0] if items else None)
     if not main:
-        raise RuntimeError("工程没有分支")
+        raise SkipProject("工程没有分支（未提交历史）")
     return path, str(main["uuid"]), str(main.get("history_uuid") or "")
 
 
@@ -216,6 +224,10 @@ def cmd_batch(args) -> int:
         if not pid or not path:
             continue
         name = path.split("/")[-1]
+        target = Path(args.out) / name
+        if target.is_dir() and any(target.glob("*.eprj3")):
+            print(f"  已有 {name}")
+            continue
         try:
             _, log = fetch_log(pid)
             if not log.strip():
@@ -224,6 +236,8 @@ def cmd_batch(args) -> int:
             write_project(log, name, Path(args.out) / name)
             ok += 1
             print(f"  ok {name} ({len(log)//1024} KB)")
+        except SkipProject as exc:
+            print(f"  跳过 {name}: {exc}")
         except Exception as exc:
             print(f"  跳过 {name}: {exc}")
     print(f"完成 {ok}/{len(pro)}")
