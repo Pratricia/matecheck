@@ -91,6 +91,7 @@ def parse_documents(path: str | Path, strict: bool = False) -> list[Document]:
     """
     text = Path(path).read_text(encoding="utf-8", errors="replace")
     docs: list[Document] = []
+    by_uuid: dict[str, Document] = {}
     cur: Document | None = None
 
     for lineno, line in enumerate(text.splitlines(), 1):
@@ -113,8 +114,15 @@ def parse_documents(path: str | Path, strict: bool = False) -> list[Document]:
 
         if rec.type == "DOCHEAD":
             b = rec.body or {}
-            cur = Document(uuid=str(b.get("uuid", f"doc{len(docs)}")), doc_type=str(b.get("docType", "")))
-            docs.append(cur)
+            uuid = str(b.get("uuid", f"doc{len(docs)}"))
+            # 云工程日志会用多个 DOCHEAD 续写同一文档：按 uuid 合并，不能各算一份
+            cur = by_uuid.get(uuid)
+            if cur is None:
+                cur = Document(uuid=uuid, doc_type=str(b.get("docType", "")))
+                by_uuid[uuid] = cur
+                docs.append(cur)
+            elif not cur.doc_type:
+                cur.doc_type = str(b.get("docType", ""))
             continue
         if cur is None:
             continue

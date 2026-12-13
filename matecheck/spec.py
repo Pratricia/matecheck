@@ -53,11 +53,16 @@ def build_specs(project: Project, sheet_paths: list[Path] | None = None) -> tupl
 
     for page in pages:
         symbol_by_uuid_page = symbol_by_uuid
-        pin_map, pin_issues = resolve_pins(page, symbol_by_uuid_page)
 
         from .analyze import build_components, is_mechanical  # 局部导入避免环
 
-        comps = build_components(page)
+        device_names = {d.uuid: d.title for d in parsed if d.doc_type == "DEVICE" and d.title}
+        footprint_names = {d.uuid: d.title for d in parsed if d.doc_type == "FOOTPRINT" and d.title}
+        comps = build_components(page, device_names, footprint_names)
+        device_of = {c.element_id: c.device for c in comps}
+        symbol_by_name = {d.title: d for d in parsed if d.doc_type == "SYMBOL" and d.title}
+        pin_map, pin_issues = resolve_pins(page, symbol_by_uuid_page, symbol_by_name, device_of)
+
         mechanical = {c.designator for c in comps if c.designator and is_mechanical(c)}
         issues.extend(
             i for i in pin_issues

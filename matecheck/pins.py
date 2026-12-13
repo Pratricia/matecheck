@@ -135,8 +135,16 @@ def lands_on_wire(pts: list[tuple[float, float]], x: float, y: float) -> bool:
 def resolve_pins(
     page: Document,
     symbol_by_uuid: dict[str, Document],
+    symbol_by_name: dict[str, Document] | None = None,
+    device_of: dict[str, str] | None = None,
 ) -> tuple[dict[str, list[ResolvedPin]], list[str]]:
-    """返回 {元件 element_id: 引脚列表} 和问题列表。"""
+    """返回 {元件 element_id: 引脚列表} 和问题列表。
+
+    云工程日志里器件实例可能没有 `Symbol` 属性（DEVICE 文档常是空壳），
+    此时按**器件名**回退匹配同名符号文档。
+    """
+    symbol_by_name = symbol_by_name or {}
+    device_of = device_of or {}
     wires = collect_wire_nets(page)
     segments = collect_segments(page)
     named_index, any_index = build_index(wires, segments)
@@ -146,6 +154,8 @@ def resolve_pins(
     for eid, body in page.by_type("COMPONENT"):
         sym_uuid = str(page.attr_value(eid, "Symbol") or "")
         sym = symbol_by_uuid.get(sym_uuid)
+        if sym is None:
+            sym = symbol_by_name.get(device_of.get(eid, ""))
         if sym is None:
             continue
 

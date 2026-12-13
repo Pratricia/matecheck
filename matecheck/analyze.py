@@ -166,9 +166,12 @@ def is_mechanical(component: Component) -> bool:
     return any(m.upper() in hay.upper() for m in markers)
 
 
-_CONN_DEVICE = re.compile(
-    r"HDR|HEADER|CONN|USB|TYPE-?C|MICRO-?USB|FPC|PZ|PH\d|XH\d|ZH\d|"
-    r"\d\.\d{1,2}\s*MM|DIMM|PCIE|SATA|HDMI|RJ45|LINEAR|排针|排母|端子|插座|接线座",
+_CONN_STRONG = re.compile(
+    r"DIMM|SODIMM|HEADER|HDR|RJ45|SATA|PCIE|HDMI|TYPE-?C|FPC|排针|排母|端子|插座|接线座",
+    re.I,
+)
+_CONN_WEAK = re.compile(
+    r"USB|MICRO-?USB|CONN|PZ|PH\d|XH\d|ZH\d|\d\.\d{1,2}\s*MM",
     re.I,
 )
 _CONN_DESIG = re.compile(
@@ -194,9 +197,13 @@ def is_connector(component: Component) -> bool:
 
     name = f"{component.device} {component.footprint}"
     designator = component.designator or ""
-    if _CONN_DESIG.match(designator) and _CONN_DEVICE.search(name):
+    # 名字本身就是强结构词（SODIMM / HEADER / RJ45…）：位号是什么都认
+    if _CONN_STRONG.search(name):
         return True
-    if _CONN_DEVICE.search(name) and not _IC_DESIG.match(designator):
+    # 弱线索（USB / PZ / 2.54mm）：要求连接器位号，且不能是 IC 位号
+    if _CONN_WEAK.search(name) and _CONN_DESIG.match(designator):
+        return True
+    if _CONN_WEAK.search(name) and not _IC_DESIG.match(designator):
         return True
     return False
 
