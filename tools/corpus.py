@@ -133,16 +133,20 @@ def sheet_paths(manifest_path: Path) -> list[str]:
     return out
 
 
-def _fetch_repo(repo: str, manifests: list[str], paths: list[str]) -> int:
+def _fetch_repo(repo: str, manifests: list[str], paths: list[str], deadline: float = 0.0) -> int:
     local_root = CORPUS / repo.replace("/", "__")
     done = 0
     for manifest in manifests:
+        if deadline and time.time() > deadline:
+            return done
         dest = local_root / manifest
         if not fetch_file(repo, manifest, dest):
             print(f"  取清单失败 {repo}/{manifest}")
             continue
         prefix = manifest.rsplit("/", 1)[0] + "/" if "/" in manifest else ""
         for sp in [p for p in paths if p.startswith(prefix) and p.endswith(".esch2")]:
+            if deadline and time.time() > deadline:
+                return done
             fetch_file(repo, sp, local_root / sp)
         done += 1
     return done
@@ -167,11 +171,12 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         tasks.append((repo, manifests, paths))
 
     ok = 0
+    deadline = time.time() + args.deadline if args.deadline else 0.0
     if args.jobs > 1:
         from concurrent.futures import ThreadPoolExecutor
 
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            futures = [pool.submit(_fetch_repo, *t) for t in tasks]
+            futures = [pool.submit(_fetch_repo, *t, deadline) for t in tasks]
             for i, fut in enumerate(futures, 1):
                 try:
                     ok += fut.result()
@@ -181,7 +186,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                     print(f"  已处理 {i}/{len(tasks)} 个仓库，累计 {ok} 个工程")
     else:
         for i, t in enumerate(tasks, 1):
-            ok += _fetch_repo(*t)
+            ok += _fetch_repo(*t, deadline)
             if i % 10 == 0:
                 print(f"  已处理 {i}/{len(tasks)} 个仓库，累计 {ok} 个工程")
 
@@ -325,6 +330,38 @@ def render_report(results: list[dict]) -> str:
         lines.append(
             f"| `{r['project']}` | {r['documents']} | {r['components']} | {r['connectors']} | {r['nets']} | {rate} | {r['seconds']} |"
         )
+
+    top = sorted([r for r in ok if r.get("connectors", 0) > 0], key=lambda r: -r["connectors"])[:10]
+    if top:
+        lines += [
+            "",
+            "## 连接器最多的工程",
+            "",
+            "| 工程 | 连接器 | 连接器引脚 | 已连导线 |",
+            "|---|---:|---:|---:|",
+        ]
+        for r in top:
+            lines.append(
+                f"| `{r['project']}` | {r['connectors']} | {r['connector_pins']} | {r['landed_pins']} |"
+            )
+
+    lines += [
+        "",
+        "## 方法与复现",
+        "",
+        "1. 用 GitHub 搜索枚举含嘉立创工程文件的公开仓库（关键词 `eprj3` / `lceda` / `嘉立创EDA`）。",
+        "2. 只拉取每个工程的 `.eprj3` 清单与 `sch/**/*.esch2` 页面，不克隆整仓（`tools/corpus.py fetch`）。",
+        "3. 对每个工程跑 `doctor` + `spec`，记录文档块、元件、连接器、网络、引脚解析情况与耗时。",
+        "4. 语料不进版本库；上面的数字可用仓库内脚本复现：",
+        "",
+        "```bash",
+        "python tools/corpus.py list  --limit 260 --pages 2",
+        "python tools/corpus.py fetch --limit 260 --jobs 12 --deadline 900",
+        "python tools/corpus.py run   --out docs/STABILITY.md",
+        "```",
+        "",
+        "> 说明：`运行` 阶段全程离线，不联网、不需要嘉立创客户端。",
+    ]
     return "\n".join(lines)
 
 
@@ -340,6 +377,7 @@ def main() -> int:
     p = sub.add_parser("fetch")
     p.add_argument("--limit", type=int, default=100)
     p.add_argument("--jobs", type=int, default=1)
+    p.add_argument("--deadline", type=int, default=0, help="总时限（秒），0 表示不限")
     p.set_defaults(func=cmd_fetch)
 
     p = sub.add_parser("run")
