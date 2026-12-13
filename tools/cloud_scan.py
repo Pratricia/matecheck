@@ -177,16 +177,37 @@ def main() -> int:
         except Exception:
             cached = {}
 
-    rows = []
-    for d in sorted(CORPUS.iterdir()):
-        if not d.is_dir():
-            continue
-        sig = _sig(d)
+    dirs = [d for d in sorted(CORPUS.iterdir()) if d.is_dir()]
+    todo: list[Path] = []
+    rows: list[dict] = []
+    for d in dirs:
         hit = cached.get(d.name)
-        if hit and hit.get("_sig") == sig:
+        if hit and hit.get("_sig") == _sig(d):
             rows.append(hit)
-            continue
-        rows.append(scan_one(d))
+        else:
+            todo.append(d)
+    print(f"缓存命中 {len(rows)}，需要计算 {len(todo)}", flush=True)
+
+    jobs = 1
+    for a in sys.argv[1:]:
+        if a.startswith("--jobs"):
+            jobs = int(a.split("=")[-1]) if "=" in a else jobs
+
+    if todo and jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            for i, row in enumerate(pool.map(scan_one, todo), 1):
+                rows.append(row)
+                if i % 10 == 0:
+                    print(f"  完成 {i}/{len(todo)}", flush=True)
+    else:
+        for i, d in enumerate(todo, 1):
+            rows.append(scan_one(d))
+            if i % 10 == 0:
+                print(f"  完成 {i}/{len(todo)}", flush=True)
+
+    rows.sort(key=lambda r: r.get("name", ""))
     out = ROOT / "docs" / "CLOUD.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(rows), encoding="utf-8")
