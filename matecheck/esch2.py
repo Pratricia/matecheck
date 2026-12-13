@@ -31,6 +31,8 @@ class Document:
     uuid: str
     doc_type: str
     title: str = ""
+    bad_lines: int = 0
+    """解析失败被跳过的行数（截断文件、跨行字符串等）。"""
     """按文件顺序回放后的存活元素：id -> (type, body)。"""
     elements: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)
     order: list[str] = field(default_factory=list)
@@ -81,19 +83,40 @@ def iter_records(text: str) -> Iterator[RawRecord]:
         )
 
 
-def parse_documents(path: str | Path) -> list[Document]:
-    """解析一个 esch2 文件，回放成若干存活文档。"""
+def parse_documents(path: str | Path, strict: bool = False) -> list[Document]:
+    """解析一个 esch2 文件，回放成若干存活文档。
+
+    `strict=False`（默认）时跳过无法解析的行并累加 `bad_lines`——
+    真实工程里存在被截断或含跨行字符串的文件，不能因为一行就整体失败。
+    """
     text = Path(path).read_text(encoding="utf-8", errors="replace")
     docs: list[Document] = []
     cur: Document | None = None
 
-    for rec in iter_records(text):
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            head, body = _split_line(line)
+        except json.JSONDecodeError as exc:
+            if strict:
+                raise ValueError(f"第 {lineno} 行不是合法记录: {exc}") from exc
+            if cur is not None:
+                cur.bad_lines += 1
+            continue
+
+        rec = RawRecord(
+            type=str(head.get("type", "")),
+            id="" if head.get("id") is None else str(head.get("id")),
+            body=body,
+        )
+
         if rec.type == "DOCHEAD":
-            body = rec.body or {}
-            cur = Document(uuid=str(body.get("uuid", f"doc{len(docs)}")), doc_type=str(body.get("docType", "")))
+            b = rec.body or {}
+            cur = Document(uuid=str(b.get("uuid", f"doc{len(docs)}")), doc_type=str(b.get("docType", "")))
             docs.append(cur)
             continue
-        if cur is None:  # 首个 DOCHEAD 之前的记录，忽略
+        if cur is None:
             continue
 
         if rec.type == "META" and rec.body and not cur.title:

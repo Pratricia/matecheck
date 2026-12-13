@@ -133,6 +133,21 @@ def sheet_paths(manifest_path: Path) -> list[str]:
     return out
 
 
+def _fetch_repo(repo: str, manifests: list[str], paths: list[str]) -> int:
+    local_root = CORPUS / repo.replace("/", "__")
+    done = 0
+    for manifest in manifests:
+        dest = local_root / manifest
+        if not fetch_file(repo, manifest, dest):
+            print(f"  取清单失败 {repo}/{manifest}")
+            continue
+        prefix = manifest.rsplit("/", 1)[0] + "/" if "/" in manifest else ""
+        for sp in [p for p in paths if p.startswith(prefix) and p.endswith(".esch2")]:
+            fetch_file(repo, sp, local_root / sp)
+        done += 1
+    return done
+
+
 def cmd_fetch(args: argparse.Namespace) -> int:
     refs = json.loads(WORKLIST.read_text(encoding="utf-8")) if WORKLIST.exists() else []
     if not refs:
@@ -143,25 +158,33 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     for ref in refs[: args.limit]:
         by_repo.setdefault(ref["repo"], []).append(ref["manifest"])
 
-    ok = 0
+    tasks = []
     for repo, manifests in by_repo.items():
         try:
             paths = tree_paths(repo)
         except RuntimeError:
             paths = []
-        local_root = CORPUS / repo.replace("/", "__")
-        for manifest in manifests:
-            dest = local_root / manifest
-            if not fetch_file(repo, manifest, dest):
-                print(f"  取清单失败 {repo}/{manifest}")
-                continue
-            prefix = manifest.rsplit("/", 1)[0] + "/" if "/" in manifest else ""
-            sheets = [p for p in paths if p.startswith(prefix) and p.endswith(".esch2")]
-            for sp in sheets:
-                fetch_file(repo, sp, local_root / sp)
-            ok += 1
-            if ok % 10 == 0:
-                print(f"  已取 {ok} 个工程")
+        tasks.append((repo, manifests, paths))
+
+    ok = 0
+    if args.jobs > 1:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            futures = [pool.submit(_fetch_repo, *t) for t in tasks]
+            for i, fut in enumerate(futures, 1):
+                try:
+                    ok += fut.result()
+                except Exception as exc:
+                    print(f"  跳过: {exc}")
+                if i % 10 == 0:
+                    print(f"  已处理 {i}/{len(tasks)} 个仓库，累计 {ok} 个工程")
+    else:
+        for i, t in enumerate(tasks, 1):
+            ok += _fetch_repo(*t)
+            if i % 10 == 0:
+                print(f"  已处理 {i}/{len(tasks)} 个仓库，累计 {ok} 个工程")
+
     print(f"取回 {ok} 个工程到 {CORPUS}")
     return 0
 
@@ -172,12 +195,23 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     results = []
     for manifest in CORPUS.rglob("*.eprj3"):
-        if ".git" in manifest.parts:
+        if ".git" in manifest.parts or not manifest.is_file():
             continue
         row = {"project": str(manifest.relative_to(CORPUS)), "ok": False, "skipped": False, "error": ""}
         t0 = time.time()
         try:
             proj = project.load(manifest.parent)
+        except ValueError as exc:
+            # 清单不是 folder 格式（旧版/指针/自定义夹具）：算"不支持"，不算失败
+            row.update(ok=True, skipped=True, error="unsupported format", detail=str(exc)[:120])
+            results.append(row)
+            continue
+        except Exception as exc:
+            row["error"] = f"{type(exc).__name__}: {exc}"[:200]
+            results.append(row)
+            continue
+
+        try:
             pages = proj.sheet_files()
             if not pages:
                 # 没有原理图页（只有 PCB 的工程、纯夹具）不计入成功率
@@ -188,6 +222,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             specs, issues = spec.build_specs(proj)
             rows = sum(len(s.pins) for s in specs)
             resolved = sum(s.resolved for s in specs)
+            landed = sum(s.landed for s in specs)
+            if rep.components_with_designator == 0:
+                row.update(ok=True, skipped=True, error="empty board",
+                           pages=len(pages), documents=rep.docs)
+                results.append(row)
+                continue
             row.update(
                 ok=True,
                 pages=len(pages),
@@ -197,7 +237,9 @@ def cmd_run(args: argparse.Namespace) -> int:
                 nets=rep.distinct_nets,
                 connector_pins=rows,
                 resolved_pins=resolved,
+                landed_pins=landed,
                 issues=len(issues),
+                bad_lines=rep.bad_lines,
             )
         except Exception as exc:
             row["error"] = f"{type(exc).__name__}: {exc}"[:200]
@@ -228,25 +270,32 @@ def render_report(results: list[dict]) -> str:
     fail = [r for r in scored if not r["ok"]]
     pins = sum(r.get("connector_pins", 0) for r in ok)
     resolved = sum(r.get("resolved_pins", 0) for r in ok)
+    landed = sum(r.get("landed_pins", 0) for r in ok)
     times = [r["seconds"] for r in results if r.get("seconds") is not None]
     total = len(scored) or 1
+    empty = sum(1 for r in skipped if r.get("error") == "empty board")
+    no_page = sum(1 for r in skipped if r.get("error") == "no schematic pages")
+    unsupported = sum(1 for r in skipped if r.get("error") == "unsupported format")
+    bad_lines = sum(r.get("bad_lines", 0) for r in ok)
 
     lines = [
         "# 真实工程批量验证",
         "",
-        "口径：分母只算**带原理图页**的工程；只有 PCB 或纯夹具的工程跳过，不计入成功率。",
+        "口径：只统计**带原理图页、且有带位号元件**的工程。无页面的、空夹具、非 folder 清单的工程跳过并单独计数。",
         "",
-        f"- 工程总数：**{len(results)}**（其中无原理图页跳过 {len(skipped)}）",
+        f"- 工程总数：**{len(results)}**",
+        f"  - 无原理图页：{no_page}",
+        f"  - 有页面但空板（无位号元件）：{empty}",
+        f"  - 清单不是 folder 格式：{unsupported}",
         f"- 参与评估：**{len(scored)}**",
         f"- 解析成功：**{len(ok)}**（{len(ok) / total:.1%}）",
         f"- 解析失败：**{len(fail)}**",
+        f"- 成功工程中识别出连接器的：**{sum(1 for r in ok if r.get('connectors', 0) > 0)}**",
+        f"- 跳过的坏行（截断/跨行字符串）：{bad_lines}",
+        f"- 连接器引脚总数：{pins}",
+        f"  - 已连到导线：**{landed}**（{landed / pins:.1%}）" if pins else "  - 已连到导线：—",
+        f"  - 其中有网名：**{resolved}**（{resolved / pins:.1%}）" if pins else "  - 其中有网名：—",
     ]
-    if ok:
-        lines.append(f"- 成功工程中解析出元件的：**{sum(1 for r in ok if r.get('components', 0) > 0)}**")
-        lines.append(f"- 成功工程中识别出连接器的：**{sum(1 for r in ok if r.get('connectors', 0) > 0)}**")
-    lines += [f"- 连接器引脚总数：{pins}", f"- 已解析到网络的引脚：{resolved}"]
-    if pins:
-        lines.append(f"- 引脚网络解析率：**{resolved / pins:.1%}**")
     if times:
         lines.append(
             f"- 单工程耗时：中位 {_pct(times, 0.5):.2f}s / p95 {_pct(times, 0.95):.2f}s / 最慢 {max(times):.2f}s"
@@ -290,6 +339,7 @@ def main() -> int:
 
     p = sub.add_parser("fetch")
     p.add_argument("--limit", type=int, default=100)
+    p.add_argument("--jobs", type=int, default=1)
     p.set_defaults(func=cmd_fetch)
 
     p = sub.add_parser("run")

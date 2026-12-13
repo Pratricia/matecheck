@@ -42,6 +42,7 @@ class DoctorReport:
     net_parent_kinds: dict[str, int]
     connector_candidates: int
     notes: list[str] = field(default_factory=list)
+    bad_lines: int = 0
 
 
 _DEVICE_ATTR = ("Device", "Name")
@@ -206,6 +207,9 @@ def doctor(project: Project) -> DoctorReport:
         notes.append("没有解析到任何原理图页，检查 profile.sheets 与 sch/ 目录是否对应")
     if page_components and not nets:
         notes.append("元件已还原但没有网络名，说明网络挂在几何元素上，需要几何连通解算")
+    bad_lines = sum(d.bad_lines for d in docs_all)
+    if bad_lines:
+        notes.append(f"跳过 {bad_lines} 行无法解析的记录（文件可能被截断或含跨行字符串）")
 
     return DoctorReport(
         docs=len(docs_all),
@@ -216,4 +220,5 @@ def doctor(project: Project) -> DoctorReport:
         net_parent_kinds=dict(sorted(net_owner_kind.items(), key=lambda kv: -kv[1])),
         connector_candidates=len(connectors),
         notes=notes,
+        bad_lines=bad_lines,
     )
