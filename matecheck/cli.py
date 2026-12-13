@@ -76,6 +76,23 @@ def cmd_mate(args: argparse.Namespace) -> int:
     return 0 if report.verdict == "通过" else 1
 
 
+def cmd_measure(args: argparse.Namespace) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    from . import measure as measure_mod
+
+    left = project.load(Path(args.left))
+    right = project.load(Path(args.right))
+    table = measure_mod.build_table(left, right, args.connector)
+    text = measure_mod.render(table)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"已写入 {args.out}（{len(table.rows)} 针）")
+    else:
+        print(text)
+    return 0
+
+
 def cmd_explain(args: argparse.Namespace) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -146,6 +163,13 @@ def main(argv: list[str] | None = None) -> int:
     p_mate.add_argument("--connector", "-c", help="连接器位号，如 J1")
     p_mate.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_mate.set_defaults(func=cmd_mate)
+
+    p_measure = sub.add_parser("measure", help="接插件在位测量表（每针期望值）")
+    p_measure.add_argument("left")
+    p_measure.add_argument("right")
+    p_measure.add_argument("--connector", "-c", help="连接器位号，如 J1")
+    p_measure.add_argument("--out", "-o", help="写入 Markdown 文件")
+    p_measure.set_defaults(func=cmd_measure)
 
     p_explain = sub.add_parser("explain", help="用模型解释对接结论（禁止自算数字）")
     p_explain.add_argument("left")
