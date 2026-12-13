@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
@@ -67,51 +68,105 @@ def _split_line(line: str) -> tuple[dict[str, Any], dict[str, Any] | None]:
     return head, body
 
 
-def iter_records(text: str) -> Iterator[RawRecord]:
-    for lineno, line in enumerate(text.splitlines(), 1):
-        if not line.strip():
-            continue
+def _scan_json(text: str, start: int) -> int:
+    """从 start 处的 `{` 开始，返回配对 `}` 之后的位置（跳过字符串内的括号）。"""
+    depth = 0
+    i = start
+    in_str = False
+    escaped = False
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return i + 1
+        i += 1
+    raise ValueError("未闭合的 JSON 记录")
+
+
+_REC_START = re.compile(r'\{\s*"type"\s*:\s*"')
+
+
+def iter_text_records(text: str, errors: list[int] | None = None) -> Iterator[RawRecord]:
+    """按记录边界扫描，而不是按行。
+
+    云工程日志会把两条记录写在同一行（`}{"type":...`），按行切会丢掉后一条；
+    不同工具写出的 JSON 有没有空格也不一致，所以起点用正则匹配。
+    某条记录坏掉时跳过它并重新对齐到下一条，`errors` 收集出错位置。
+    """
+    i = 0
+    n = len(text)
+    while True:
+        m = _REC_START.search(text, i)
+        if not m:
+            return
+        j = m.start()
         try:
-            head, body = _split_line(line)
-        except json.JSONDecodeError as exc:  # 坏行不吞掉，带上行号
-            raise ValueError(f"第 {lineno} 行不是合法记录: {exc}") from exc
+            end = _scan_json(text, j)
+            head = json.loads(text[j:end])
+        except (ValueError, json.JSONDecodeError):
+            if errors is not None:
+                errors.append(j)
+            i = j + 1
+            continue
+        k = end
+        body = None
+        if text.startswith("||", k):
+            k += 2
+            if k < n and text[k] == "{":
+                try:
+                    e = _scan_json(text, k)
+                    body = json.loads(text[k:e])
+                    k = e
+                except (ValueError, json.JSONDecodeError):
+                    if errors is not None:
+                        errors.append(k)
+                    i = j + 1
+                    continue
+        while k < n and text[k] == "|":
+            k += 1
         rid = head.get("id")
         yield RawRecord(
             type=str(head.get("type", "")),
             id="" if rid is None else str(rid),
             body=body,
         )
+        i = k
 
 
 def parse_documents(path: str | Path, strict: bool = False) -> list[Document]:
     """解析一个 esch2 文件，回放成若干存活文档。
 
-    `strict=False`（默认）时跳过无法解析的行并累加 `bad_lines`——
-    真实工程里存在被截断或含跨行字符串的文件，不能因为一行就整体失败。
+    记录按 **JSON 花括号边界** 扫描（云日志会把两条记录写在同一行）。
+    `strict=False`（默认）时跳过无法解析的记录并累加 `bad_lines`。
     """
     text = Path(path).read_text(encoding="utf-8", errors="replace")
     docs: list[Document] = []
     by_uuid: dict[str, Document] = {}
     cur: Document | None = None
 
-    for lineno, line in enumerate(text.splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            head, body = _split_line(line)
-        except json.JSONDecodeError as exc:
-            if strict:
-                raise ValueError(f"第 {lineno} 行不是合法记录: {exc}") from exc
-            if cur is not None:
-                cur.bad_lines += 1
-            continue
+    records: list[RawRecord] = []
+    errors: list[int] = []
+    for rec in iter_text_records(text, errors):
+        records.append(rec)
+    bad = len(errors)
+    if bad and strict:
+        raise ValueError(f"有 {bad} 条记录无法解析（文件可能被截断）")
 
-        rec = RawRecord(
-            type=str(head.get("type", "")),
-            id="" if head.get("id") is None else str(head.get("id")),
-            body=body,
-        )
-
+    for rec in records:
         if rec.type == "DOCHEAD":
             b = rec.body or {}
             uuid = str(b.get("uuid", f"doc{len(docs)}"))
@@ -140,4 +195,10 @@ def parse_documents(path: str | Path, strict: bool = False) -> list[Document]:
             cur.order.append(rec.id)
         cur.elements[rec.id] = (rec.type, rec.body)
 
+    if bad:
+        if docs:
+            docs[-1].bad_lines += bad
+        else:
+            d = Document(uuid="__bad__", doc_type="", bad_lines=bad)
+            docs.append(d)
     return docs
