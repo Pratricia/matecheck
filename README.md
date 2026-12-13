@@ -83,7 +83,7 @@ MCP 暴露三个只读工具：`matecheck_doctor` / `matecheck_spec` / `matechec
 | 8 | 针数不符 | 见 `tests/test_mate.py::test_pin_count_mismatch` | 判 `PIN_COUNT`，不静默对齐 | ✅ |
 | 9 | 离线可跑 | `pytest -q` | 全绿，不需要客户端、不需要联网 | ✅ |
 | 10 | 在位测量表 | `matecheck measure <主板> <对板> -c J1` | 每针期望值 + 测量方法 | ✅ |
-| 11 | 多模型 | `matecheck matrix ... --vendors <厂商>` | 记录落 `records/`，汇总进 `MODEL-MATRIX.md` | ✅ 示例 2 家，提交前扩到 10 家 |
+| 11 | 多模型 | `matecheck matrix ... --vendors <厂商>` | 10 家厂商各跑一遍，记录在 `records/`，汇总在 `docs/MODEL-MATRIX.md` | ✅ 10/10 通过 |
 
 ## 现有限制
 

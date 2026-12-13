@@ -1,0 +1,14 @@
+{
+  "vendor": "moonshot",
+  "model": "opencode-go/kimi-k3",
+  "backend": "host",
+  "date": "2026-12-13",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor moonshot --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1) 会怎样\nJ1 两侧的 `bad_power_main` 与 `bad_power_base` **不可直接对接**。直接连接时，针 1 的 5V 与 3.3V 会发生电源冲突，导致反灌或烧毁器件。\n\n### 2) 为什么\n共比较 4 个针脚：\n\n- **针 1**：左侧为 `+5V`，右侧为 `+3V3`，存在 `POWER_CONFLICT`，严重级别为 `BLOCK`。\n- **针 2**：两侧均为 `GND`，无冲突。\n- **针 3**：`UART1_TX` 对 `UART1_RX`，无冲突。\n- **针 4**：`UART1_RX` 对 `UART1_TX`，无冲突。\n\n其余针脚无冲突，但不能消除针 1 的阻断问题。\n\n### 3) 怎么改\n将针 1 **断开或改接**，确保两侧电压域独立，不得将 `+5V` 与 `+3V3` 直接相连。修改后需重新检查 J1 的针脚连接；具体改接方案信息不足，需人工确认。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

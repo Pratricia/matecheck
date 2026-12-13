@@ -82,6 +82,10 @@ def facts_of(report: MateReport) -> dict:
         "connector": report.connector,
         "verdict": report.verdict,
         "pins_compared": report.pins_compared,
+        "pins": [
+            {"number": num, "left_net": ln, "right_net": rn, "conflict": any(f.pin == num for f in report.findings)}
+            for num, ln, rn in report.pins
+        ],
         "findings": [
             {
                 "pin": f.pin,

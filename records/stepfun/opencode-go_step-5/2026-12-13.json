@@ -1,0 +1,14 @@
+{
+  "vendor": "stepfun",
+  "model": "opencode-go/step-5",
+  "backend": "host",
+  "date": "2026-12-13",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor stepfun --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1）会怎样\n`J1` **不可直接对接**。针 1 将 `bad_power_main` 的 `+5V` 与 `bad_power_base` 的 `+3V3` 直连，会反灌/烧器件。针 2～4 未判定冲突。\n\n### 2）为什么\n本次比较了 4 个针脚，其中针 1 存在 `POWER_CONFLICT`，严重程度为 `BLOCK`：两个不同电压域的电源网络直接相连。针 2 的 `GND` 相同，针 3、4 的 `UART1_TX` 与 `UART1_RX` 交叉对接，均未判定冲突。\n\n### 3）怎么改\n断开或改接针 1，使两侧电压域保持独立。完成整改前，不要直接对接 `J1`。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

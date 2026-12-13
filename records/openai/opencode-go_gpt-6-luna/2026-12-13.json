@@ -1,0 +1,14 @@
+{
+  "vendor": "openai",
+  "model": "opencode-go/gpt-6-luna",
+  "backend": "host",
+  "date": "2026-12-13",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor openai --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "1) **会怎样**  \nJ1 不可直接对接。针 1 的 +5V 与 +3V3 直连，存在反灌或烧毁器件的风险。\n\n2) **为什么**  \n评审结果为“不可直接对接”；针 1 被标记为 `POWER_CONFLICT`，严重级别为 `BLOCK`。针 2 两侧均为 GND；针 3、4 分别为 UART1_TX/UART1_RX 与 UART1_RX/UART1_TX，未标记冲突。\n\n3) **怎么改**  \n断开针 1 或改接；两侧电压域必须独立。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

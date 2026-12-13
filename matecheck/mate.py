@@ -44,6 +44,8 @@ class MateReport:
     pins_compared: int
     findings: list[Finding] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    pins: list[tuple[str, str | None, str | None]] = field(default_factory=list)
+    """全部比对过的针：(针号, 左网络, 右网络)。给解释层当事实用。"""
 
     @property
     def verdict(self) -> str:
@@ -190,6 +192,7 @@ def mate(left: Project, right: Project, connector: str | None = None) -> MateRep
         rp = rmap.get(lp.number)
         if rp is None:
             continue
+        report.pins.append((lp.number, lp.net, rp.net))
         report.findings.extend(compare_pin(lp.number, lp.net, rp.net))
     return report
 

@@ -1,0 +1,14 @@
+{
+  "vendor": "google",
+  "model": "opencode-go/gemini-4-argon",
+  "backend": "host",
+  "date": "2026-12-13",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor google --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "1) **会怎样**\n`bad_power_main` 与 `bad_power_base` 通过连接器 `J1` **不可直接对接**。如果直接对接，会触发 `BLOCK` 级别冲突（`POWER_CONFLICT`），导致**反灌/烧器件**。\n\n2) **为什么**\n在比对的 4 个引脚中：\n- 针 `1` 存在冲突（`conflict: true`）：左侧（`bad_power_main`）的 `+5V` 网络与右侧（`bad_power_base`）的 `+3V3` 网络直连（5V 与 3.3V 直连）。\n- 其余引脚无冲突（`conflict: false`）：针 `2`（`GND` 对 `GND`）、针 `3`（`UART1_TX` 对 `UART1_RX`）、针 `4`（`UART1_RX` 对 `UART1_TX`）。\n\n3) **怎么改**\n针对连接器 `J1` 的针 `1`，将其 `+5V` 与 `+3V3` 的连接**断开或改接，两侧电压域必须独立**。关于具体改接方式或器件调整，当前 JSON 中**信息不足，需人工确认**。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

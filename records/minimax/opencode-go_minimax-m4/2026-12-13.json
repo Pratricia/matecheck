@@ -1,0 +1,14 @@
+{
+  "vendor": "minimax",
+  "model": "opencode-go/minimax-m4",
+  "backend": "host",
+  "date": "2026-12-13",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor minimax --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n- **结论：J1 不可直接对接。**\n- 若直接对接，针 1 上 `bad_power_main` 的 **+5V** 与 `bad_power_base` 的 **+3V3** 直连，**会反灌/烧器件**，属于 BLOCK（阻断）级问题。\n- 其余 3 针在 JSON 中均未标冲突：\n\n| 针 | left（bad_power_main） | right（bad_power_base） | conflict |\n|---|---|---|---|\n| 1 | +5V | +3V3 | 是 |\n| 2 | GND | GND | 否 |\n| 3 | UART1_TX | UART1_RX | 否 |\n| 4 | UART1_RX | UART1_TX | 否 |\n\n## 2) 为什么\n\n- findings 中只有一条，命中针 1：规则 `POWER_CONFLICT`，严重度 `BLOCK`。\n- 该针 `left_net` 为 +5V、`right_net` 为 +3V3，`conflict` 为 true。\n- 原始结论：**“针 1：5V 与 3.3V 直连，会反灌/烧器件”**。\n- 原始建议：**“断开或改接，两侧电压域必须独立”**。\n- 共比较 4 针；针 2、3、4 的 `conflict` 为 false，JSON 中没有针对它们的 finding。\n\n## 3) 怎么改\n\n- **针 1：断开或改接，让两侧电压域保持独立**（这是 JSON 给出的 suggestion）。\n- 针 2、3、4：JSON 未给出修改意见，按现有信息不做改动。\n- **信息不足，需人工确认**：JSON 只给了网络名和冲突标记，没有两侧的电气参数（供电能力、信号电平、电流等），也没有说明针 1 改接后的目标接法。这些必须人工确认后才能定具体方案。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

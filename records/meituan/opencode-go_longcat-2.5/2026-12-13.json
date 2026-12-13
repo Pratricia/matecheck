@@ -1,0 +1,14 @@
+{
+  "vendor": "meituan",
+  "model": "opencode-go/longcat-2.5",
+  "backend": "host",
+  "date": "2026-12-13",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor meituan --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n按当前针脚定义直接对插 J1，唯一会出问题的点是针 1：bad_power_main 侧的 +5V 会直接连到 bad_power_base 侧的 +3V3 上。\n\n其余三针不会造成冲突：\n- 针 2：GND 对 GND，一致。\n- 针 3：UART1_TX 对 UART1_RX。\n- 针 4：UART1_RX 对 UART1_TX。\n\n因此整体 verdict 为「不可直接对接」，阻塞项集中在针 1 的电源域。\n\n## 2) 为什么\n\n- 针 1 两侧网络分别为 `+5V` 与 `+3V3`，`conflict: true`。\n- 命中规则 `POWER_CONFLICT`，severity 为 `BLOCK`。\n- 结论 message 明确为：5V 与 3.3V 直连，会反灌/烧器件。\n- 针 2/3/4 均 `conflict: false`，所以冲突不是来自 UART 或地线，而是来自针 1 的电压域不一致。\n\n## 3) 怎么改\n\n按 finding 中的 suggestion 执行：\n\n- 断开或改接针 1，不要让其保持 `+5V` 直连 `+3V3`。\n- 两侧电压域必须独立。\n- 针 2/3/4 在现有定义下无冲突，可保持现状。\n\n未给出具体改接方案、器件或网络名，因此若需确定改接细节，信息不足，需人工确认。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

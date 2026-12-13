@@ -1,0 +1,14 @@
+{
+  "vendor": "anthropic",
+  "model": "opencode-go/claude-haiku-5-5",
+  "backend": "host",
+  "date": "2026-12-13",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor anthropic --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "**1) 会怎样**\nJ1 连接器的 1 号针一侧是 +5V，另一侧是 +3V3，两者直连。事实中标记为 BLOCK 级别，结论是\"不可直接对接\"。会出现 5V 与 3.3V 直连，可能反灌并损坏器件。\n\n**2) 为什么**\n- 1 号针是唯一冲突项（POWER_CONFLICT）：左侧 +5V，右侧 +3V3。\n- 2 号针 GND 与 GND 一致，无冲突。\n- 3 号针 UART1_TX 对 UART1_RX，4 号针 UART1_RX 对 UART1_TX，串口收发是交叉对接，无冲突。\n- 共比较 4 个针脚，其中 1 个存在冲突。\n- 事实中未提供各侧的供电方向、器件耐压等信息，因此无法判断具体哪一侧先受损，信息不足，需人工确认。\n\n**3) 怎么改**\n- 按事实中的建议，断开 1 号针的直连，或改接，确保两侧电压域相互独立。\n- 改接前不要上电。\n- 其余针脚（GND、UART1 收发交叉）可保持不变。\n- 具体采用何种改法（如是否加电平转换或隔离）事实中没有依据，信息不足，需人工确认。",
+  "ungrounded_numbers": [],
+  "pass": true
+}
