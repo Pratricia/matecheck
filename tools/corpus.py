@@ -174,16 +174,23 @@ def cmd_run(args: argparse.Namespace) -> int:
     for manifest in CORPUS.rglob("*.eprj3"):
         if ".git" in manifest.parts:
             continue
-        row = {"project": str(manifest.relative_to(CORPUS)), "ok": False, "error": ""}
+        row = {"project": str(manifest.relative_to(CORPUS)), "ok": False, "skipped": False, "error": ""}
         t0 = time.time()
         try:
             proj = project.load(manifest.parent)
+            pages = proj.sheet_files()
+            if not pages:
+                # 没有原理图页（只有 PCB 的工程、纯夹具）不计入成功率
+                row.update(ok=True, skipped=True, error="no schematic pages")
+                results.append(row)
+                continue
             rep = analyze.doctor(proj)
             specs, issues = spec.build_specs(proj)
             rows = sum(len(s.pins) for s in specs)
             resolved = sum(s.resolved for s in specs)
             row.update(
                 ok=True,
+                pages=len(pages),
                 documents=rep.docs,
                 components=rep.components_with_designator,
                 connectors=len(specs),
@@ -215,22 +222,29 @@ def _pct(values: list[float], p: float) -> float:
 
 
 def render_report(results: list[dict]) -> str:
-    ok = [r for r in results if r["ok"]]
-    fail = [r for r in results if not r["ok"]]
+    skipped = [r for r in results if r.get("skipped")]
+    scored = [r for r in results if not r.get("skipped")]
+    ok = [r for r in scored if r["ok"]]
+    fail = [r for r in scored if not r["ok"]]
     pins = sum(r.get("connector_pins", 0) for r in ok)
     resolved = sum(r.get("resolved_pins", 0) for r in ok)
     times = [r["seconds"] for r in results if r.get("seconds") is not None]
-    total = len(results) or 1
+    total = len(scored) or 1
 
     lines = [
         "# 真实工程批量验证",
         "",
-        f"- 工程总数：**{len(results)}**",
+        "口径：分母只算**带原理图页**的工程；只有 PCB 或纯夹具的工程跳过，不计入成功率。",
+        "",
+        f"- 工程总数：**{len(results)}**（其中无原理图页跳过 {len(skipped)}）",
+        f"- 参与评估：**{len(scored)}**",
         f"- 解析成功：**{len(ok)}**（{len(ok) / total:.1%}）",
         f"- 解析失败：**{len(fail)}**",
-        f"- 连接器引脚总数：{pins}",
-        f"- 已解析到网络的引脚：{resolved}",
     ]
+    if ok:
+        lines.append(f"- 成功工程中解析出元件的：**{sum(1 for r in ok if r.get('components', 0) > 0)}**")
+        lines.append(f"- 成功工程中识别出连接器的：**{sum(1 for r in ok if r.get('connectors', 0) > 0)}**")
+    lines += [f"- 连接器引脚总数：{pins}", f"- 已解析到网络的引脚：{resolved}"]
     if pins:
         lines.append(f"- 引脚网络解析率：**{resolved / pins:.1%}**")
     if times:
