@@ -48,20 +48,20 @@ def build_specs(project: Project, sheet_paths: list[Path] | None = None) -> tupl
 
     issues: list[str] = []
     specs: list[ConnectorSpec] = []
-    seen_designators: set[str] = set()
     symbol_by_uuid = {d.uuid: d for d in parsed if d.doc_type == "SYMBOL"}
+    device_names = {d.uuid: d.title for d in parsed if d.doc_type == "DEVICE" and d.title}
+    footprint_names = {d.uuid: d.title for d in parsed if d.doc_type == "FOOTPRINT" and d.title}
+    symbol_by_name = {d.title: d for d in parsed if d.doc_type == "SYMBOL" and d.title}
+
+    # 跨页收集：同一连接器的多单元可能分布在不同图纸，最后统一按位号合并
+    groups: dict[str, list[tuple[object, list]]] = {}
 
     for page in pages:
-        symbol_by_uuid_page = symbol_by_uuid
-
         from .analyze import build_components, is_mechanical  # 局部导入避免环
 
-        device_names = {d.uuid: d.title for d in parsed if d.doc_type == "DEVICE" and d.title}
-        footprint_names = {d.uuid: d.title for d in parsed if d.doc_type == "FOOTPRINT" and d.title}
         comps = build_components(page, device_names, footprint_names)
         device_of = {c.element_id: c.device for c in comps}
-        symbol_by_name = {d.title: d for d in parsed if d.doc_type == "SYMBOL" and d.title}
-        pin_map, pin_issues = resolve_pins(page, symbol_by_uuid_page, symbol_by_name, device_of)
+        pin_map, pin_issues = resolve_pins(page, symbol_by_uuid, symbol_by_name, device_of)
 
         mechanical = {c.designator for c in comps if c.designator and is_mechanical(c)}
         issues.extend(
@@ -69,40 +69,39 @@ def build_specs(project: Project, sheet_paths: list[Path] | None = None) -> tupl
             if not any(i.startswith(f"{d}:") for d in mechanical)
         )
 
-        groups: dict[str, list] = {}
         for comp in comps:
             if not comp.designator or not is_connector(comp):
                 continue
-            groups.setdefault(comp.designator, []).append(comp)
+            groups.setdefault(comp.designator, []).append((comp, pin_map.get(comp.element_id, [])))
 
-        for designator, group in groups.items():
-            merged: dict[str, object] = {}
-            order: list[str] = []
-            for comp in group:
-                for p in pin_map.get(comp.element_id, []):
-                    key = p.number or f"@{p.x},{p.y}"
-                    if key not in merged:
-                        order.append(key)
-                        merged[key] = p
-                    elif merged[key].net is None and p.net:
-                        merged[key] = p
-            if not merged:
-                continue
-            base = group[0]
-            pins = [merged[k] for k in order]
-            resolved = sum(1 for p in pins if p.net)
-            landed = sum(1 for p in pins if p.landed)
-            specs.append(
-                ConnectorSpec(
-                    designator=designator,
-                    device=base.device,
-                    footprint=base.footprint,
-                    pins=sorted(pins, key=lambda p: _pin_key(p.number)),
-                    resolved=resolved,
-                    landed=landed,
-                    total=len(pins),
-                )
+    for designator, entries in groups.items():
+        merged: dict[str, object] = {}
+        order: list[str] = []
+        for _, entry_pins in entries:
+            for p in entry_pins:
+                key = p.number or f"@{p.x},{p.y}"
+                if key not in merged:
+                    order.append(key)
+                    merged[key] = p
+                elif merged[key].net is None and p.net:
+                    merged[key] = p
+        if not merged:
+            continue
+        base = entries[0][0]
+        pins = [merged[k] for k in order]
+        resolved = sum(1 for p in pins if p.net)
+        landed = sum(1 for p in pins if p.landed)
+        specs.append(
+            ConnectorSpec(
+                designator=designator,
+                device=base.device,
+                footprint=base.footprint,
+                pins=sorted(pins, key=lambda p: _pin_key(p.number)),
+                resolved=resolved,
+                landed=landed,
+                total=len(pins),
             )
+        )
     return specs, issues
 
 
