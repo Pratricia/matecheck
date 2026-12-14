@@ -19,19 +19,19 @@
 
 ## 修复流程是否包含真正的坏件
 
-- 有明确坏件的题：**5**
+- 有明确坏件的注入：**5**（分布在 5 题）
 - 坏件出现在候选列表里（候选上限 8 个）：**5/5**
-- 拆到第几个才找到（中位数）：**6**；最好 3，最差 7
+- 拆到第几个才找到（中位数）：**6**；最好 2，最差 7
 
 ## 明细
 
 | # | 工程 | 注入（板·针·类型） | 工具结论 | 全对 | 多报 | 坏件在候选里 |
 |---:|---|---|---|---:|---:|---|
-| 1 | `wu-shua-dian-ji-kai-fa-ping-ta` | left·主板·1·NO_OUTPUT | 主板·1·NO_OUTPUT | ✅ | 0 | 是 |
-| 2 | `project_eosflgat` | left·主板·4·NO_OUTPUT | 主板·4·NO_OUTPUT | ✅ | 0 | 是 |
-| 3 | `tai-shan-pai-1f-jin-shou-zhi-h` | left·主板·258·NO_OUTPUT | 主板·256·NO_OUTPUT | ✅ | 0 | 是 |
-| 4 | `project_cgwwdszh` | left·主板·5·NO_OUTPUT | 主板·1·NO_OUTPUT | ✅ | 0 | 是 |
-| 5 | `project_dxxgzktm` | left·主板·3·NO_OUTPUT | 主板·3·NO_OUTPUT | ✅ | 0 | 是 |
+| 1 | `tai-shan-pai-1f-jin-shou-zhi-h` | left·主板·256·NO_OUTPUT | 主板·256·NO_OUTPUT | ✅ | 0 | 1/1 |
+| 2 | `project_dxxgzktm` | left·主板·1·NO_OUTPUT | 主板·1·NO_OUTPUT | ✅ | 0 | 1/1 |
+| 3 | `tai-shan-pai-1f-jin-shou-zhi-h` | left·主板·258·NO_OUTPUT | 主板·256·NO_OUTPUT | ✅ | 0 | 1/1 |
+| 4 | `project_dxxgzktm` | left·主板·1·NO_OUTPUT | 主板·1·NO_OUTPUT | ✅ | 0 | 1/1 |
+| 5 | `wu-shua-dian-ji-kai-fa-ping-ta` | left·主板·1·NO_OUTPUT | 主板·1·NO_OUTPUT | ✅ | 0 | 1/1 |
 
 ## 错误分析
 

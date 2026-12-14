@@ -63,6 +63,8 @@ class Trial:
     extra_faults: int = 0
     fix_has_culprit: bool | None = None
     fix_rank: int | None = None
+    fix_total: int = 0
+    fix_found: int = 0
     readings: int = 0
 
     @property
@@ -207,7 +209,8 @@ def apply_fault(readings: dict[tuple, float], report, truth: Truth, nets, rng: r
             readings[_rk(a, b), side, "R"] = round(ohm * rng.uniform(0.9, 1.1), 3)
 
 
-def choose_one(report, nets, rng: random.Random, only: str | None = None) -> Truth | None:
+def _candidates(report, nets, rng: random.Random, only: str | None) -> list[Truth]:
+    only = only or None
     rails = [
         (pin, lnet or rnet, exp)
         for pin, lnet, rnet in report.pins
@@ -215,88 +218,83 @@ def choose_one(report, nets, rng: random.Random, only: str | None = None) -> Tru
     ]
     gnds = [pin for pin, lnet, rnet in report.pins if is_ground(lnet) or is_ground(rnet)]
     signals = _signal_pins(report)
-    kinds = []
-    if rails:
-        kinds += ["SHORT", "NO_OUTPUT"]
-    if len(gnds) >= 2:
-        kinds.append("GROUND_OPEN")
-    if len(signals) >= 2:
-        kinds += ["BRIDGE", "SHORT_GND"]
-    if only:
-        kinds = [only]
-    if not kinds:
-        return None
+    out: list[Truth] = []
 
-    rng.shuffle(kinds)
-    for kind in kinds:
-        if kind in ("SHORT", "NO_OUTPUT"):
-            candidates = rails
-            if kind == "NO_OUTPUT":
-                candidates = [
-                    r for r in rails
-                    if "left" in _sources(r[1], report.connector, nets)
-                ]
-                if not candidates:
-                    continue
-            pin, net, _exp = rng.choice(candidates)
-            side = "left" if kind == "NO_OUTPUT" else rng.choice(["left", "right"])
-            cands = [
+    def want(kind: str) -> bool:
+        return only is None or only == kind
+
+    for pin, net, _exp in rails:
+        cands = [
+            f"{d}（{dev}）"
+            for d, dev in nets.get(net, [])
+            if d.upper() != report.connector.upper()
+        ]
+        if want("SHORT") and cands:
+            out.append(
+                Truth("SHORT", rng.choice(["left", "right"]), [pin], net, rng.choice(cands))
+            )
+        if want("NO_OUTPUT") and "left" in _sources(net, report.connector, nets):
+            vnet = voltage_of(net)
+            regs = [
                 f"{d}（{dev}）"
                 for d, dev in nets.get(net, [])
                 if d.upper() != report.connector.upper()
+                and REG.search(dev or "")
+                and (
+                    (dv := _reg_voltage(dev)) is None
+                    or (vnet is not None and abs(dv - vnet) <= 0.2)
+                )
             ]
-            culprit = rng.choice(cands) if cands else None
-            if kind == "NO_OUTPUT":
-                vnet = voltage_of(net)
-                regs = [
-                    f"{d}（{dev}）"
-                    for d, dev in nets.get(net, [])
-                    if d.upper() != report.connector.upper()
-                    and REG.search(dev or "")
-                    and (
-                        (dv := _reg_voltage(dev)) is None
-                        or (vnet is not None and abs(dv - vnet) <= 0.2)
-                    )
-                ]
-                if not regs:
-                    continue
-                culprit = rng.choice(regs)
-            return Truth(kind, side, [pin], net, culprit)
+            if regs:
+                out.append(
+                    Truth("NO_OUTPUT", "left", [pin], net, rng.choice(regs))
+                )
+    if want("GROUND_OPEN") and len(gnds) >= 2:
+        for pin in gnds:
+            out.append(Truth("GROUND_OPEN", rng.choice(["left", "right"]), [pin], "GND"))
 
-        if kind == "GROUND_OPEN":
-            if len(gnds) < 2:
-                continue
-            return Truth(kind, rng.choice(["left", "right"]), [rng.choice(gnds)], "GND")
-
-        a = rng.choice(signals)
-        others = [s for s in signals if s[0] != a[0] and s[1] != a[1]]
-        if not others:
-            continue
-        b = rng.choice(others)
-        if kind == "SHORT_GND":
-            return Truth(kind, rng.choice(["left", "right"]), [a[0], gnds[0] if gnds else GND_REF], a[1])
-        return Truth(kind, rng.choice(["left", "right"]), [a[0], b[0]], a[1])
-    return None
+    pairs: list[tuple[tuple[str, str], tuple[str, str]]] = []
+    for i, a in enumerate(signals):
+        for b in signals[i + 1:]:
+            if a[0] != b[0] and a[1] != b[1]:
+                pairs.append((a, b))
+    rng.shuffle(pairs)
+    for a, b in pairs[:60]:
+        if want("BRIDGE"):
+            out.append(Truth("BRIDGE", rng.choice(["left", "right"]), [a[0], b[0]], a[1]))
+        if want("SHORT_GND") and gnds:
+            out.append(
+                Truth(
+                    "SHORT_GND",
+                    rng.choice(["left", "right"]),
+                    [a[0], gnds[0]],
+                    a[1],
+                )
+            )
+    rng.shuffle(out)
+    return out
 
 
 def choose_faults(report, nets, rng: random.Random, count: int, only: str | None = None) -> list[Truth] | None:
-    out: list[Truth] = []
-    used_nets: set[str] = set()
-    used_pins: set[str] = set()
-    for _ in range(count * 8):
+    pool = _candidates(report, nets, rng, only)
+    for _ in range(60):
+        rng.shuffle(pool)
+        out: list[Truth] = []
+        used_nets: set[str] = set()
+        used_pins: set[str] = set()
+        for t in pool:
+            if len(out) == count:
+                break
+            if t.net and t.net in used_nets:
+                continue
+            if set(t.pins) & used_pins:
+                continue
+            out.append(t)
+            if t.net:
+                used_nets.add(t.net)
+            used_pins.update(t.pins)
         if len(out) == count:
             return out
-        t = choose_one(report, nets, rng, only)
-        if t is None:
-            continue
-        if t.net and t.net in used_nets:
-            continue
-        if set(t.pins) & used_pins:
-            continue
-        out.append(t)
-        if t.net:
-            used_nets.add(t.net)
-        used_pins.update(t.pins)
     return None
 
 
@@ -306,7 +304,11 @@ def run_trial(index: int, project_dir: Path, rng: random.Random, faults: int, on
     usable = [s for s in specs if s.resolved >= 2]
     if not usable:
         return None
-    spec = rng.choice(usable)
+    if faults >= 3:
+        # 多处故障要互不重叠的网络，优先选网络多的连接器
+        spec = max(usable, key=lambda s: len({p.net for p in s.pins if p.net}))
+    else:
+        spec = rng.choice(usable)
     report = mate_mod.mate_specs([spec], [spec], spec.designator, "主板", "对板")
     nets = net_index(proj)
     truths = choose_faults(report, nets, rng, faults, only)
@@ -346,12 +348,31 @@ def run_trial(index: int, project_dir: Path, rng: random.Random, faults: int, on
     from matecheck import fix as fix_mod
 
     fix_plans = fix_mod.build_plans(diag, report, nets, nets)
-    culprit = next((t.culprit for t in truths if t.culprit), None)
-    if culprit and fix_plans:
-        labels = fix_mod._suspect_order(fix_plans[0].fault.suspects)
-        trial.fix_has_culprit = culprit in labels
-        if trial.fix_has_culprit:
-            trial.fix_rank = labels.index(culprit) + 1
+    with_culprit = [t for t in truths if t.culprit]
+    trial.fix_total = len(with_culprit)
+    trial.fix_found = 0
+    ranks: list[int] = []
+    for t in with_culprit:
+        plan = next(
+            (
+                p
+                for p in fix_plans
+                if p.fault.board == t.board
+                and p.fault.kind == t.kind
+                and (p.fault.net == t.net or set(p.fault.pins) & set(t.pins))
+            ),
+            None,
+        )
+        if plan is None:
+            continue
+        labels = fix_mod._suspect_order(plan.fault.suspects)
+        if t.culprit in labels:
+            trial.fix_found += 1
+            ranks.append(labels.index(t.culprit) + 1)
+    if trial.fix_total:
+        trial.fix_has_culprit = trial.fix_found == trial.fix_total
+    if ranks:
+        trial.fix_rank = ranks[0]
     return trial
 
 
@@ -361,6 +382,7 @@ def main() -> int:
     faults = 1
     suffix = ""
     only = ""
+    projects = ""
     render_only = False
     for a in sys.argv[1:]:
         if a.startswith("--trials"):
@@ -371,6 +393,8 @@ def main() -> int:
             faults = int(a.split("=")[-1])
         elif a.startswith("--kind"):
             only = a.split("=", 1)[-1].strip().upper()
+        elif a.startswith("--projects"):
+            projects = a.split("=", 1)[-1]
         elif a.startswith("--suffix"):
             suffix = a.split("=", 1)[-1].strip("-")
         elif a == "--render-only":
@@ -394,6 +418,8 @@ def main() -> int:
                     extra_faults=r["extra_faults"],
                     fix_has_culprit=r.get("fix_has_culprit"),
                     fix_rank=r.get("fix_rank"),
+                    fix_total=r.get("fix_total", 0),
+                    fix_found=r.get("fix_found", 0),
                     readings=r.get("readings", 0),
                 )
             )
@@ -403,11 +429,17 @@ def main() -> int:
 
     rng = random.Random(seed)
     project_dirs = [d for d in sorted(CORPUS.iterdir()) if d.is_dir()]
+    if projects:
+        wanted = [w.strip() for w in projects.split(",") if w.strip()]
+        project_dirs = [d for d in project_dirs if any(w in d.name for w in wanted)]
     rng.shuffle(project_dirs)
     rows: list[Trial] = []
     attempts = 0
     pool = list(project_dirs)
-    while len(rows) < trials and attempts < trials * 10 and pool:
+    max_attempts = max(trials * 10, len(project_dirs) * (faults + 1))
+    if faults >= 3:
+        max_attempts = max(trials * 6, len(project_dirs) * 4)
+    while len(rows) < trials and attempts < max_attempts and pool:
         attempts += 1
         d = pool.pop()
         try:
@@ -435,6 +467,12 @@ def main() -> int:
 
 def render(rows: list[Trial], seed: int = 1, faults: int = 1, only: str = "") -> str:
     n = len(rows)
+    if n == 0:
+        return (
+            "# 盲测：没有可出题的工程\n\n"
+            f"在现有语料里找不到能同时满足 **{faults}** 处互不重叠故障的连接器（seed={seed}）。\n"
+            "这说明约束比语料能力更严，不是工具判断失败。\n"
+        )
     ok = sum(1 for t in rows if t.locate_ok)
     extra = sum(t.extra_faults for t in rows)
     kinds: dict[str, dict[str, int]] = {}
@@ -450,8 +488,9 @@ def render(rows: list[Trial], seed: int = 1, faults: int = 1, only: str = "") ->
                 and (f.get("net") == tr.net if tr.kind in ("SHORT", "NO_OUTPUT") else set(f["pins"]) & set(tr.pins))
             ]
             k["ok"] += 1 if one else 0
-    culprit_rows = [t for t in rows if t.fix_has_culprit is not None]
-    culprit_ok = sum(1 for t in culprit_rows if t.fix_has_culprit)
+    culprit_rows = [t for t in rows if t.fix_total]
+    culprit_total = sum(t.fix_total for t in culprit_rows)
+    culprit_ok = sum(t.fix_found for t in culprit_rows)
     ranks = [t.fix_rank for t in culprit_rows if t.fix_rank]
 
     lines = [
@@ -485,8 +524,8 @@ def render(rows: list[Trial], seed: int = 1, faults: int = 1, only: str = "") ->
             "",
             "## 修复流程是否包含真正的坏件",
             "",
-            f"- 有明确坏件的题：**{len(culprit_rows)}**",
-            f"- 坏件出现在候选列表里（候选上限 8 个）：**{culprit_ok}/{len(culprit_rows)}**",
+            f"- 有明确坏件的注入：**{culprit_total}**（分布在 {len(culprit_rows)} 题）",
+            f"- 坏件出现在候选列表里（候选上限 8 个）：**{culprit_ok}/{culprit_total}**",
         ]
         if ranks:
             rs = sorted(ranks)
@@ -507,7 +546,7 @@ def render(rows: list[Trial], seed: int = 1, faults: int = 1, only: str = "") ->
         got = "；".join(
             f"{c['board']}·{'/'.join(c['pins'])}·{c['kind']}" for c in t.conclusion
         ) or "（无）"
-        fix = "—" if t.fix_has_culprit is None else ("是" if t.fix_has_culprit else "**否**")
+        fix = "—" if not t.fix_total else f"{t.fix_found}/{t.fix_total}"
         lines.append(
             f"| {t.index} | `{t.project[:30]}` | {want} | {got} | "
             f"{'✅' if t.locate_ok else '❌'} | {t.extra_faults} | {fix} |"
