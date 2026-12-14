@@ -194,23 +194,49 @@ def _voltage_ok(v: float, exp: float) -> bool:
     return abs(v - exp) <= max(VOLT_TOL, exp * 0.05)
 
 
+def _regulator_voltage(device: str) -> float | None:
+    """从型号里读稳压器输出电压：AMS1117-3.3 → 3.3、TP5108-18 → 1.8。"""
+    m = re.search(r"(?:-|_)(\d)V(\d)\b", device, re.IGNORECASE)
+    if m:
+        return float(f"{m.group(1)}.{m.group(2)}")
+    m = re.search(r"-(\d+(?:\.\d+)?)\b", device)
+    if m:
+        v = float(m.group(1))
+        if 10 <= v < 100:
+            v /= 10
+        return v
+    return None
+
+
 def _source_side(
     net: str | None,
     left_nets: dict[str, list[tuple[str, str]]] | None,
     right_nets: dict[str, list[tuple[str, str]]] | None,
     connector: str,
-) -> tuple[str | None, str]:
-    """看这条网络由哪块板产生：稳压器 > 外部电源输入。"""
+) -> tuple[str | None, str, bool]:
+    """看这条网络由哪块板产生：稳压器 > 外部电源输入。
+
+    第三个返回值表示证据是否确定：
+    - 稳压器型号里的电压和网络电压对得上 → 确定
+    - 型号看不出电压（如 MP1584）→ 可能
+    - 型号电压对不上（AMS1117-3.3 挂在 5V 上）→ 它是负载，不算源
+    """
     if not net:
-        return None, ""
+        return None, "", False
+    vnet = voltage_of(net)
     for side, table, label in (("left", left_nets, "主板"), ("right", right_nets, "对板")):
         if not table:
             continue
         for designator, device in table.get(net, []):
             if designator.upper() == connector.upper():
                 continue
-            if _REGULATOR.search(device or ""):
-                return side, f"{label}上的 {designator}（{device}）输出这条网络"
+            if not _REGULATOR.search(device or ""):
+                continue
+            dv = _regulator_voltage(device)
+            if dv is not None and vnet is not None and abs(dv - vnet) > 0.2:
+                continue  # 挂在线上但输出的是别的电压，是负载不是源
+            certain = dv is not None and vnet is not None and abs(dv - vnet) <= 0.2
+            return side, f"{label}上的 {designator}（{device}）输出这条网络", certain
     for side, table, label in (("left", left_nets, "主板"), ("right", right_nets, "对板")):
         if not table:
             continue
@@ -218,8 +244,8 @@ def _source_side(
             if designator.upper() == connector.upper():
                 continue
             if _POWER_IN.search(device or ""):
-                return "external", f"{label}上的 {designator}（{device}）是这条网络的外部输入"
-    return None, ""
+                return "external", f"{label}上的 {designator}（{device}）是这条网络的外部输入", False
+    return None, "", False
 
 
 def design_notes(report: MateReport) -> list[str]:
@@ -369,7 +395,7 @@ def diagnose(
             diag.next_probes.extend(missing)
             continue
 
-        src, why = _source_side(net, left_nets, right_nets, report.connector)
+        src, why, certain = _source_side(net, left_nets, right_nets, report.connector)
         if src == "external":
             diag.unresolved.append(
                 f"J1 第 {pin} 针（{net}）只有 {v:g} V，期望 {exp:g} V；{why}，"
@@ -379,7 +405,7 @@ def diagnose(
 
         if src == "left":
             if vl < exp * 0.5:
-                add_fault(left, pin, net, "NO_OUTPUT", "确定",
+                add_fault(left, pin, net, "NO_OUTPUT", "确定" if certain else "可能",
                           f"接上时 {v:g} V；只给 {left} 上电 {vl:g} V（期望 {exp:g} V）；{why}")
             elif vr > exp * 0.5:
                 add_fault(right, pin, net, "OVERLOAD", "可能",
@@ -392,7 +418,7 @@ def diagnose(
             continue
         if src == "right":
             if vr < exp * 0.5:
-                add_fault(right, pin, net, "NO_OUTPUT", "确定",
+                add_fault(right, pin, net, "NO_OUTPUT", "确定" if certain else "可能",
                           f"接上时 {v:g} V；只给 {right} 上电 {vr:g} V（期望 {exp:g} V）；{why}")
             else:
                 add_fault(left, pin, net, "OVERLOAD", "可能",

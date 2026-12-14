@@ -112,6 +112,37 @@ def test_two_faults_on_two_boards_are_counted(tmp_path: Path) -> None:
     assert "2 处故障" in diag.verdict
 
 
+def test_regulator_on_wrong_rail_is_not_treated_as_source(tmp_path: Path) -> None:
+    """AMS1117-3.3 挂在 5V 上是负载，不能当成 5V 的源，否则会冤枉主板。"""
+    report = _report(tmp_path)
+    diag = L.diagnose(
+        report,
+        _readings(
+            """1,both,V,0.4
+2,both,V,0
+3,both,V,3.3
+4,both,V,0
+1+2,left,R,15000
+1+2,right,R,15000
+1,left,V,0
+1,right,V,5.0
+"""
+        ),
+        {"+5V": [("U1", "AMS1117-3.3")]},
+        {},
+    )
+    assert [f.kind for f in diag.faults] == ["OVERLOAD"]
+    assert diag.faults[0].board == "主板"
+    assert "AMS1117" not in diag.faults[0].evidence[0]
+
+
+def test_regulator_voltage_parsing() -> None:
+    assert L._regulator_voltage("AMS1117-3.3") == 3.3
+    assert L._regulator_voltage("TP5108E23E-18") == 1.8
+    assert L._regulator_voltage("MP1584") is None
+    assert L._regulator_voltage("SY7201ABC") is None
+
+
 def test_missing_readings_ask_instead_of_guessing(tmp_path: Path) -> None:
     report = _report(tmp_path)
     diag = L.diagnose(report, _readings("1,both,V,0.4\n"))

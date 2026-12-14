@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import sys
 import time
 from pathlib import Path
@@ -28,6 +29,8 @@ from matecheck.project import load  # noqa: E402
 from matecheck.spec import build_specs, render_markdown  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "oshwhub"
+PARTS = ROOT / "corpus" / "acceptance-parts"
+ACCEPT_VERSION = 2  # 验收逻辑变了就 +1，旧分片自动失效
 
 
 def check(path: Path) -> dict:
@@ -117,23 +120,85 @@ def check(path: Path) -> dict:
     return row
 
 
+def check_cached(path: Path) -> dict:
+    """每个工程落一个分片，跑一半中断也能续上。"""
+    PARTS.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha1(f"{ACCEPT_VERSION}:{path.resolve()}".encode("utf-8")).hexdigest()[:16]
+    part = PARTS / f"{key}.json"
+    if part.exists():
+        try:
+            return json.loads(part.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    row = check(path)
+    try:
+        part.write_text(json.dumps(row, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return row
+
+
 def discover(root: Path) -> list[Path]:
     """递归找出所有含 .eprj3 清单的工程目录。"""
     seen = {p.parent for p in root.rglob("*.eprj3") if p.is_file()}
     return sorted(seen)
 
 
+def load_parts() -> list[dict]:
+    rows: list[dict] = []
+    if not PARTS.exists():
+        return rows
+    for part in sorted(PARTS.glob("*.json")):
+        try:
+            rows.append(json.loads(part.read_text(encoding="utf-8")))
+        except Exception:
+            continue
+    rows.sort(key=lambda r: r.get("name", ""))
+    return rows
+
+
 def main() -> int:
     jobs = 8
     root = CORPUS
+    shard: tuple[int, int] | None = None
+    render_only = False
     for a in sys.argv[1:]:
         if a.startswith("--jobs"):
             jobs = int(a.split("=")[-1]) if "=" in a else jobs
         elif a.startswith("--root"):
             root = ROOT / a.split("=", 1)[1] if "=" in a else root
+        elif a == "--fresh":
+            import shutil
+
+            shutil.rmtree(PARTS, ignore_errors=True)
+        elif a.startswith("--shard="):
+            i, n = a.split("=", 1)[1].split("/")
+            shard = (int(i), int(n))
+        elif a == "--render-only":
+            render_only = True
+
+    if render_only:
+        rows = load_parts()
+        out = ROOT / "docs" / "ACCEPTANCE.md"
+        out.write_text(render(rows), encoding="utf-8")
+        (ROOT / "corpus" / "acceptance.json").write_text(
+            json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        bad = [r for r in rows if not r["ok"]]
+        print(f"汇总 {len(rows)} 个工程，失败 {len(bad)}")
+        for r in bad[:8]:
+            print(" ", r["name"][:46], r["errors"][:2])
+        return 0 if not bad else 1
 
     dirs = discover(root) if root != CORPUS else [d for d in sorted(CORPUS.iterdir()) if d.is_dir()]
     print(f"工程目录 {len(dirs)}", flush=True)
+    if shard is not None:
+        i, n = shard
+        dirs = dirs[i::n]
+        rows = [check_cached(d) for d in dirs]
+        print(f"分片 {i}/{n}：完成 {len(rows)}", flush=True)
+        return 0
+
     if jobs > 1:
         from concurrent.futures import ProcessPoolExecutor
 
@@ -143,9 +208,9 @@ def main() -> int:
         except TypeError:  # Python < 3.11
             pool = ProcessPoolExecutor(max_workers=jobs)
         with pool:
-            rows = list(pool.map(check, dirs))
+            rows = list(pool.map(check_cached, dirs))
     else:
-        rows = [check(d) for d in dirs]
+        rows = [check_cached(d) for d in dirs]
 
     out = ROOT / "docs" / "ACCEPTANCE.md"
     out.write_text(render(rows), encoding="utf-8")
