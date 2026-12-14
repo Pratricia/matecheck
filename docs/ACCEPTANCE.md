@@ -16,40 +16,11 @@
 | spec | 381 | **381** | 0 |
 | mate | 207 | **207** | 0 |
 | measure | 207 | **207** | 0 |
-| guide | 381 | **353** | 28 |
+| guide | 381 | **381** | 0 |
 
 ## 失败明细
 
-| 工程 | 失败功能 | 说明 |
-|---|---|---|
-| `board` | guide |  |
-| `easyeda-eprj3-project` | guide |  |
-| `baseline` | guide |  |
-| `upgraded` | guide |  |
-| `case01_typec_ldo_power` | guide |  |
-| `project` | guide |  |
-| `foxbeartinyscreenboard_v1-2` | guide |  |
-| `project_adtbchcw` | guide |  |
-| `project_asushlkw` | guide |  |
-| `project_atbhyjcf` | guide |  |
-| `project_cjhtauiq` | guide |  |
-| `project_evpavxbn` | guide |  |
-| `project_gislksau` | guide |  |
-| `project_gktixpsv` | guide |  |
-| `project_glkdncjl` | guide |  |
-| `project_hlrcaxeg` | guide |  |
-| `project_kpbinrbr` | guide |  |
-| `project_nozvwzhb` | guide |  |
-| `project_paadiyml` | guide |  |
-| `project_qxhmpolm` | guide |  |
-| `project_rarhcffq` | guide |  |
-| `project_sesnqzei` | guide |  |
-| `project_wyiaurmb` | guide |  |
-| `project_xxugtatp` | guide |  |
-| `project_zdwdhnau` | guide |  |
-| `project` | guide |  |
-| `ldo-breakout` | guide |  |
-| `ldo-breakout` | guide |  |
+无。
 
 ## 跳过的工程（非 folder 清单）
 

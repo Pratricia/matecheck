@@ -152,6 +152,21 @@ def test_diff_polarity(tmp_path: Path) -> None:
     assert "DIFF_POLARITY" in codes(mate_mod.mate(left, right))
 
 
+def test_swapped_pair_reported_as_one_issue(tmp_path: Path) -> None:
+    """差分对整体接反是同一件事，不能拆成两条让人以为是两个问题。"""
+    left, right = _pair(
+        tmp_path,
+        [("1", "USB_DP", "A"), ("2", "USB_DM", "B")],
+        [("1", "USB_DM", "A"), ("2", "USB_DP", "B")],
+    )
+    report = mate_mod.mate(left, right)
+    assert len(report.findings) == 2
+    text = mate_mod.render_guide(report)
+    assert "1 处会在上电时出问题" in text
+    assert "第 1、2 针 · 不通（DIFF_POLARITY）" in text
+    assert "成对交换" in text
+
+
 def test_diff_polarity_not_confused_with_direction(tmp_path: Path) -> None:
     """差分对两侧都是 RX，天然同方向，不能报成 TX/RX 未交叉。"""
     left, right = _pair(

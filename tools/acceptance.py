@@ -53,10 +53,12 @@ def check(path: Path) -> dict:
     table_rows = sum(1 for line in md.splitlines() if line.startswith("| ") and "---" not in line) - len(specs)
     row["features"]["spec"] = sections == len(specs) and table_rows == sum(s.total for s in specs)
 
-    # P1 对接检查（自对拍）
-    if specs:
+    # P1 对接检查（自对拍）：只统计真的有 ≥2 针网名的连接器，0 针可比的不算"通过"
+    usable = [s for s in specs if s.resolved >= 2]
+    if usable:
+        spec = max(usable, key=lambda s: (s.resolved, -s.total))
         try:
-            report = mate_mod.mate_specs(specs, specs, specs[0].designator)
+            report = mate_mod.mate_specs([spec], [spec], spec.designator)
             row["features"]["mate"] = report.verdict == "通过" and not report.findings
         except Exception as exc:
             row["features"]["mate"] = False
@@ -64,8 +66,8 @@ def check(path: Path) -> dict:
 
         # P2 在位测量表
         try:
-            table = measure_mod.build_table(proj, proj, specs[0].designator)
-            rows_ok = len(table.rows) == specs[0].total
+            table = measure_mod.build_table(proj, proj, spec.designator)
+            rows_ok = len(table.rows) == spec.total
             methods_ok = all(r.expected and r.method for r in table.rows)
             row["features"]["measure"] = rows_ok and methods_ok
         except Exception as exc:
@@ -144,7 +146,7 @@ def render(rows: list[dict]) -> str:
         "对每个真实工程跑 `doctor / spec / mate / measure / guide`，并校验输出自洽：",
         "",
         "- **spec**：每个连接器一节，表格行数 = 该工程连接器针数之和",
-        "- **mate**：工程与自身对拍必须判「通过」，且无任何 finding",
+        "- **mate**：工程与自身对拍必须判「通过」，且无任何 finding（只统计有 ≥2 针网名的连接器）",
         "- **measure**：测量表行数 = 该连接器针数，每行都有期望值与测量方法",
         "- **guide**：给出可照抄的命令与「怎么算过」；读不到连接器时明说，不给对接命令",
         "",

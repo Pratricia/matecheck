@@ -293,11 +293,44 @@ def _pin_label(pin: str) -> str:
     return f"第 {pin} 针" if pin.isdigit() else f"{pin} 针"
 
 
+def _pins_label(pins: list[str]) -> str:
+    if len(pins) == 1:
+        return _pin_label(pins[0])
+    if all(p.isdigit() for p in pins):
+        return "第 " + "、".join(pins) + " 针"
+    return "、".join(f"{p} 针" for p in pins)
+
+
+def _group(findings: list[Finding]) -> list[list[Finding]]:
+    """把同一对差分线的两条结论合成一条，避免同一件事报两遍。"""
+    groups: list[list[Finding]] = []
+    used: set[int] = set()
+    for i, f in enumerate(findings):
+        if i in used:
+            continue
+        if f.rule == "DIFF_POLARITY":
+            partner = None
+            for j, g in enumerate(findings):
+                if j == i or j in used or g.rule != "DIFF_POLARITY":
+                    continue
+                if g.left == f.right and g.right == f.left:
+                    partner = j
+                    break
+            if partner is not None:
+                used.update({i, partner})
+                groups.append([f, findings[partner]])
+                continue
+        groups.append([f])
+    return groups
+
+
 def render_guide(report: MateReport) -> str:
     """面向人的排查指引：先结论，再第一步，再按顺序处理。"""
     findings = _ordered(report)
-    blocking = [f for f in findings if f.severity == "BLOCK"]
-    warnings = [f for f in findings if f.severity != "BLOCK"]
+    groups = _group(findings)
+    blocking = [g for g in groups if g[0].severity == "BLOCK"]
+    warnings = [g for g in groups if g[0].severity != "BLOCK"]
+    paired = sum(1 for g in groups if len(g) > 1)
 
     out = [f"# 对接检查：{report.left} ↔ {report.right}", ""]
     out.append(f"连接器 **{report.connector}**，共比对 {report.pins_compared} 针。")
@@ -310,7 +343,10 @@ def render_guide(report: MateReport) -> str:
         if warnings:
             parts.append(f"{len(warnings)} 处属于提示项，可稍后处理")
         out.append("")
-        out.append("；".join(parts) + "。")
+        line = "；".join(parts) + "。"
+        if paired:
+            line += f"（其中 {paired} 处是差分对成对问题，按一条算）"
+        out.append(line)
     out.append("")
 
     if not findings:
@@ -324,26 +360,40 @@ def render_guide(report: MateReport) -> str:
     out.append("## 第一步做什么")
     out.append("")
     first = blocking[0] if blocking else warnings[0]
-    if first.severity == "BLOCK":
+    first_pins = [f.pin for f in first]
+    if first[0].severity == "BLOCK":
         out.append("**先断电**，再动手改线——带电改针可能直接烧器件。")
         out.append("")
-    out.append(f"处理 **{report.connector} 的{_pin_label(first.pin)}**：{first.message}")
+    out.append(f"处理 **{report.connector} 的{_pins_label(first_pins)}**：{first[0].message}")
     out.append("")
-    out.append(f"- 怎么改：{first.suggestion}")
-    out.append(f"- 改完怎么验：重新跑一次对接检查，{_pin_label(first.pin)}不再出现在问题列表里")
+    out.append(f"- 怎么改：{first[0].suggestion}")
+    out.append(f"- 改完怎么验：重新跑一次对接检查，{_pins_label(first_pins)}不再出现在问题列表里")
     out.append("")
 
     out.append("## 按顺序处理")
-    for idx, f in enumerate(findings, 1):
+    for idx, group in enumerate(groups, 1):
+        f = group[0]
+        pins = [x.pin for x in group]
         tag = "会烧/短路" if f.rule in ("POWER_TO_GROUND", "POWER_CONFLICT", "POWER_TO_SIGNAL") else (
             "不通" if f.rule in ("DIRECTION", "DIFF_POLARITY", "PIN_COUNT") else "提示"
         )
         out.append("")
-        out.append(f"### {idx}. {_pin_label(f.pin)} · {tag}（{f.rule}）")
-        out.append(f"- 现状：左侧 `{f.left or '—'}` ↔ 右侧 `{f.right or '—'}`")
-        out.append(f"- 后果：{f.message.split('：', 1)[-1]}")
-        out.append(f"- 怎么改：{f.suggestion}")
-        out.append(f"- 怎么验：复跑后{_pin_label(f.pin)}应不再报 {f.rule}")
+        out.append(f"### {idx}. {_pins_label(pins)} · {tag}（{f.rule}）")
+        if len(group) == 1:
+            out.append(f"- 现状：左侧 `{f.left or '—'}` ↔ 右侧 `{f.right or '—'}`")
+        else:
+            for x in group:
+                out.append(f"- 现状（{_pin_label(x.pin)}）：左侧 `{x.left or '—'}` ↔ 右侧 `{x.right or '—'}`")
+        consequence = f.message.split("：", 1)[-1]
+        if len(group) > 1:
+            consequence = "差分对正负接反，链路不通"
+        out.append(f"- 后果：{consequence}")
+        suggestion = f.suggestion
+        if len(group) > 1:
+            suggestion = f"把{_pins_label(pins)}互换（成对交换，只改一端无效）"
+        out.append(f"- 怎么改：{suggestion}")
+        out.append(f"- 怎么验：复跑后{_pins_label(pins)}都不再报 {f.rule}" if len(group) > 1
+                   else f"- 怎么验：复跑后{_pins_label(pins)}不再报 {f.rule}")
 
     out.append("")
     out.append("## 处理完之后")
