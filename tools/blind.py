@@ -348,7 +348,7 @@ def run_trial(index: int, project_dir: Path, rng: random.Random, faults: int, on
     fix_plans = fix_mod.build_plans(diag, report, nets, nets)
     culprit = next((t.culprit for t in truths if t.culprit), None)
     if culprit and fix_plans:
-        labels = fix_plans[0].fault.suspects
+        labels = fix_mod._suspect_order(fix_plans[0].fault.suspects)
         trial.fix_has_culprit = culprit in labels
         if trial.fix_has_culprit:
             trial.fix_rank = labels.index(culprit) + 1

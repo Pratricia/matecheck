@@ -321,14 +321,17 @@ def diagnose(
         key = (board, net or f"pin:{pin_list[0]}", kind)
         table = left_nets if board == left else right_nets
         found: list[str] = []
+        if source:
+            found.append(source)  # 源器件排最前，最该先查
         if net and table:
             for designator, device in table.get(net, []):
                 if designator.upper() == report.connector.upper():
                     continue  # 连接器本身不算"板上器件"
                 label = f"{designator}（{device}）" if device else designator
-                if label not in found:
-                    found.append(label)
-                if len(found) >= 6:
+                if label in found:
+                    continue
+                found.append(label)
+                if len(found) >= 8:
                     break
         hit = faults.get(key)
         if hit is None:
