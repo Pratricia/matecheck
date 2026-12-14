@@ -75,13 +75,23 @@ def check(path: Path) -> dict:
     return row
 
 
+def discover(root: Path) -> list[Path]:
+    """递归找出所有含 .eprj3 清单的工程目录。"""
+    seen = {p.parent for p in root.rglob("*.eprj3") if p.is_file()}
+    return sorted(seen)
+
+
 def main() -> int:
     jobs = 8
+    root = CORPUS
     for a in sys.argv[1:]:
         if a.startswith("--jobs"):
             jobs = int(a.split("=")[-1]) if "=" in a else jobs
+        elif a.startswith("--root"):
+            root = ROOT / a.split("=", 1)[1] if "=" in a else root
 
-    dirs = [d for d in sorted(CORPUS.iterdir()) if d.is_dir()]
+    dirs = discover(root) if root != CORPUS else [d for d in sorted(CORPUS.iterdir()) if d.is_dir()]
+    print(f"工程目录 {len(dirs)}", flush=True)
     if jobs > 1:
         from concurrent.futures import ProcessPoolExecutor
 
