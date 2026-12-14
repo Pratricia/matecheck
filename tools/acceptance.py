@@ -32,7 +32,7 @@ from matecheck.spec import build_specs, render_markdown  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "oshwhub"
 PARTS = ROOT / "corpus" / "acceptance-parts"
-ACCEPT_VERSION = 3  # 验收逻辑变了就 +1，旧分片自动失效
+ACCEPT_VERSION = 4  # 验收逻辑变了就 +1，旧分片自动失效
 
 
 def check(path: Path) -> dict:
@@ -134,9 +134,9 @@ def check(path: Path) -> dict:
                     for pin, lnet, rnet in report.pins
                     if is_ground(lnet) or is_ground(rnet)
                 ),
-                None,
+                "GND",  # 没有地针时用板上 GND 测试点当参考
             )
-            if rail and gnd:
+            if rail:
                 pin = rail[0]
                 readings = [
                     locate_mod.Reading((p,), "both", "V", 0.4 if p == pin else exp)
@@ -168,7 +168,7 @@ def check_cached(path: Path) -> dict:
     """每个工程落一个分片，跑一半中断也能续上。"""
     PARTS.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha1(f"{ACCEPT_VERSION}:{path.resolve()}".encode("utf-8")).hexdigest()[:16]
-    part = PARTS / f"{key}.json"
+    part = PARTS / f"v{ACCEPT_VERSION}-{key}.json"
     if part.exists():
         try:
             return json.loads(part.read_text(encoding="utf-8"))
@@ -192,7 +192,7 @@ def load_parts() -> list[dict]:
     rows: list[dict] = []
     if not PARTS.exists():
         return rows
-    for part in sorted(PARTS.glob("*.json")):
+    for part in sorted(PARTS.glob(f"v{ACCEPT_VERSION}-*.json")):
         try:
             rows.append(json.loads(part.read_text(encoding="utf-8")))
         except Exception:

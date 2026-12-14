@@ -143,6 +143,20 @@ def test_regulator_voltage_parsing() -> None:
     assert L._regulator_voltage("SY7201ABC") is None
 
 
+def test_board_gnd_reference_when_connector_has_no_gnd(tmp_path: Path) -> None:
+    """连接器没有地针时，用板上 GND 测试点当参考，不能把这条读数量成连锡。"""
+    pins = [("1", "+5V", "A"), ("2", "UART1_TX", "B")]
+    left = build_project(tmp_path / "L", "L", "J1", pins)
+    right = build_project(tmp_path / "R", "R", "J1", pins)
+    report = mate_mod.mate(load(left), load(right), "J1")
+    diag = L.diagnose(
+        report,
+        _readings("1,both,V,0.4\n1+GND,left,R,12000\n1+GND,right,R,0.2\n"),
+    )
+    assert [f.kind for f in diag.faults] == ["SHORT"]
+    assert diag.faults[0].board == "R"
+
+
 def test_signal_to_ground_short(tmp_path: Path) -> None:
     report = _report(tmp_path)
     diag = L.diagnose(

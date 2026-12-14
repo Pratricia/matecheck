@@ -176,7 +176,7 @@ def _r_to_ground(
         if kind != "R" or cond != side or len(pins) != 2 or pin not in pins:
             continue
         other = pins[0] if pins[1] == pin else pins[1]
-        if is_ground(nets.get((side, other))):
+        if other.upper() == "GND" or is_ground(nets.get((side, other))):
             return value
     return None
 
@@ -364,24 +364,23 @@ def diagnose(
         # 电源针电压不对：先分区
         gl = _gnd_pin(report, "left", pin)
         gr = _gnd_pin(report, "right", pin)
-        rl = _r_to_ground(idx, report, pin, "left") if gl else None
-        rr = _r_to_ground(idx, report, pin, "right") if gr else None
+        rl = _r_to_ground(idx, report, pin, "left")
+        rr = _r_to_ground(idx, report, pin, "right")
 
         if rl is None or rr is None:
             missing = []
-            if rl is None and gl:
-                missing.append(Probe((pin, gl), "left", "R",
-                                     f"断电、只接 {left}，量该针对 {left} GND 的电阻，判断是不是这边短路",
+            if rl is None:
+                ref = gl or "GND"
+                hint = "" if gl else "（该连接器没有地针，用板上 GND 测试点）"
+                missing.append(Probe((pin, ref), "left", "R",
+                                     f"断电、只接 {left}，量该针对 {left} GND 的电阻{hint}，判断是不是这边短路",
                                      "远大于 10 Ω"))
-            if rr is None and gr:
-                missing.append(Probe((pin, gr), "right", "R",
-                                     f"断电、只接 {right}，量该针对 {right} GND 的电阻，判断是不是这边短路",
+            if rr is None:
+                ref = gr or "GND"
+                hint = "" if gr else "（该连接器没有地针，用板上 GND 测试点）"
+                missing.append(Probe((pin, ref), "right", "R",
+                                     f"断电、只接 {right}，量该针对 {right} GND 的电阻{hint}，判断是不是这边短路",
                                      "远大于 10 Ω"))
-            if not missing:
-                diag.unresolved.append(
-                    f"J1 第 {pin} 针（{net}）电压 {v:g} V，期望 {exp:g} V；两侧都没有第二根地针可参考，"
-                    "请用各板 GND 测试点补测对地电阻"
-                )
             diag.next_probes.extend(missing)
             continue
 
@@ -541,6 +540,8 @@ def _diagnose_bridges(diag, idx, report, left, right, add_fault) -> None:
         if pins in seen:
             continue
         # 电源对地已经在分区里用过；这里处理"两针之间"的短路，以及信号对地
+        if "GND" in {p.upper() for p in pins}:
+            continue  # GND 是板上地测试点这个参考，不是第二根针
         gnd_count = sum(1 for p in pins if p in gnd_pins)
         has_rail = any(p in rail_pins for p in pins)
         if gnd_count == 2 or (gnd_count == 1 and has_rail):
