@@ -143,6 +143,23 @@ def test_regulator_voltage_parsing() -> None:
     assert L._regulator_voltage("SY7201ABC") is None
 
 
+def test_signal_to_ground_short(tmp_path: Path) -> None:
+    report = _report(tmp_path)
+    diag = L.diagnose(
+        report,
+        _readings(
+            """1,both,V,5
+2,both,V,0
+3,both,V,3.3
+4,both,V,0
+5+2,left,R,0.4
+"""
+        ),
+    )
+    assert [f.kind for f in diag.faults] == ["SHORT_GND"]
+    assert diag.faults[0].board == "主板"
+
+
 def test_interact_asks_until_conclusion(tmp_path: Path) -> None:
     """一问一答：工具要一项、人答一项，够了就给结论。"""
     report = _report(tmp_path)

@@ -520,20 +520,24 @@ def _diagnose_bridges(diag, idx, report, left, right, add_fault) -> None:
             continue
         if pins in seen:
             continue
-        # 电源/地对地电阻已在分区里用过，这里只看"两针之间"的短路
-        if any(p in gnd_pins for p in pins) or any(p in rail_pins for p in pins):
-            continue
+        # 电源对地已经在分区里用过；这里处理"两针之间"的短路，以及信号对地
+        gnd_count = sum(1 for p in pins if p in gnd_pins)
+        has_rail = any(p in rail_pins for p in pins)
+        if gnd_count == 2 or (gnd_count == 1 and has_rail):
+            continue  # 地-地是通断判据；电源-地已在分区里用过
         seen.add(pins)
+        kind = "SHORT_GND" if gnd_count == 1 else "BRIDGE"
+        what = "信号对地短路" if gnd_count == 1 else "两针连锡"
         if cond in ("left", "right"):
             board = left if cond == "left" else right
-            add_fault(board, list(pins), None, "BRIDGE", "确定",
-                      f"断电、只接 {board}，J1 第 {pins[0]} 与 {pins[1]} 针之间 {value:g} Ω，连锡/短路")
+            add_fault(board, list(pins), None, kind, "确定",
+                      f"断电、只接 {board}，J1 第 {pins[0]} 与 {pins[1]} 针之间 {value:g} Ω，{what}")
         else:
             diag.next_probes.append(
-                Probe(pins, "left", "R", "断电、只接主板，复量这两针，判断连锡在哪块板", "远大于 10 Ω")
+                Probe(pins, "left", "R", f"断电、只接主板，复量这两针，判断{what}在哪块板", "远大于 10 Ω")
             )
             diag.next_probes.append(
-                Probe(pins, "right", "R", "断电、只接对板，复量这两针，判断连锡在哪块板", "远大于 10 Ω")
+                Probe(pins, "right", "R", f"断电、只接对板，复量这两针，判断{what}在哪块板", "远大于 10 Ω")
             )
 
 
@@ -544,6 +548,7 @@ def _fix_hint(kind: str) -> str:
         "OVERLOAD": "先断开对板，确认源侧能空载输出；再接上量总电流，电流异常的那一路就是负载问题",
         "GROUND_OPEN": "查地针焊盘、过孔、共地螺丝；断电用通断档从该针追到板上的 GND 铜皮",
         "BRIDGE": "清理两针之间的连锡；清理后断电复量，阻值应回到兆欧级",
+        "SHORT_GND": "查这条信号线上的 ESD 管、滤波电容是否击穿；断电逐个断开量对地电阻",
     }.get(kind, "按上面的依据人工确认")
 
 
@@ -700,6 +705,7 @@ def _kind_label(kind: str) -> str:
         "OVERLOAD": "接上后被拉低（负载过重/软短路）",
         "GROUND_OPEN": "地不通",
         "BRIDGE": "两针短路/连锡",
+        "SHORT_GND": "信号对地短路",
     }.get(kind, kind)
 
 
