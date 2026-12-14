@@ -64,6 +64,7 @@ class Fault:
     kind: str
     confidence: str
     evidence: list[str] = field(default_factory=list)
+    suspects: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -277,9 +278,20 @@ def diagnose(
     def add_fault(board: str, pins, net: str | None, kind: str, confidence: str, evidence: str) -> None:
         pin_list = [pins] if isinstance(pins, str) else list(pins)
         key = (board, net or f"pin:{pin_list[0]}", kind)
+        table = left_nets if board == left else right_nets
+        found: list[str] = []
+        if net and table:
+            for designator, device in table.get(net, []):
+                if designator.upper() == report.connector.upper():
+                    continue  # 连接器本身不算"板上器件"
+                label = f"{designator}（{device}）" if device else designator
+                if label not in found:
+                    found.append(label)
+                if len(found) >= 6:
+                    break
         hit = faults.get(key)
         if hit is None:
-            faults[key] = Fault(board, pin_list, net, kind, confidence, [evidence])
+            faults[key] = Fault(board, pin_list, net, kind, confidence, [evidence], found)
         else:
             for p in pin_list:
                 if p not in hit.pins:
@@ -519,6 +531,8 @@ def render(diag: Diagnosis, left: str, right: str, connector: str) -> str:
             out.append(f"### {i}. {f.board} · {_kind_label(f.kind)}")
             for e in f.evidence:
                 out.append(f"- {e}")
+            if f.suspects:
+                out.append(f"- 这条网络上的器件：{'、'.join(f.suspects)}（从这些开始查，不代表就是它们）")
             out.append(f"- 怎么修：{_fix_hint(f.kind)}")
 
     if diag.next_probes:
