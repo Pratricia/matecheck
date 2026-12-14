@@ -50,11 +50,33 @@ def render(
     if picked is None:
         out.append("## 这个工程没有可用的连接器")
         out.append("")
-        out.append("工具没有读到带针号、带网络的连接器，所以**不会**给出对接结论。常见原因：")
+        out.append("工具不会给出对接结论。先对号入座：")
         out.append("")
-        out.append("- 标准版工程（本工具只支持专业版 `.eprj3` 文件夹工程）")
-        out.append("- 连接器画成了焊盘/金手指，没有器件符号")
-        out.append("- 原理图页缺失（先跑 `doctor` 看页是否 MISSING）")
+        if specs:
+            listed = "、".join(f"{s.designator}({s.total} 针)" for s in specs[:8])
+            landed = sum(s.landed for s in specs)
+            resolved = sum(s.resolved for s in specs)
+            out.append(f"- 读到的连接器：{listed}")
+            out.append(f"- 这些针里有 {landed} 针接到了导线，但只有 {resolved} 针有网络名")
+            out.append("")
+            if landed and not resolved:
+                out.append("**原因：针已经连到导线，但导线上没有网络名**，所以无法判断每针是什么信号。")
+                out.append("")
+                out.append("怎么补：给这些导线加网络标签（或改连到已有名字的网络），再跑一次 `matecheck guide`。")
+            elif not landed:
+                out.append("**原因：连接器的引脚没有落在任何导线上**，多半是符号没连线，或坐标变换对不上。")
+                out.append("")
+                out.append("怎么补：在原理图里确认符号引脚确实接了线；若是金手指/焊盘（不是器件符号），本工具不适用。")
+            else:
+                out.append("**原因：只有部分针有网络名**，不足以做逐针对拍。")
+                out.append("")
+                out.append("怎么补：优先补全电源、地、以及准备对接的那些针的网络名。")
+        else:
+            out.append("没读到连接器符号。常见原因：")
+            out.append("")
+            out.append("- 标准版工程（本工具只支持专业版 `.eprj3` 文件夹工程）")
+            out.append("- 连接器画成了焊盘/金手指，没有器件符号")
+            out.append("- 原理图页缺失（先跑 `doctor` 看页是否 MISSING）")
         out.append("")
         out.append("先跑一次自检确认：")
         out.append("")

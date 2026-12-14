@@ -78,14 +78,15 @@ def check(path: Path) -> dict:
     # 上手指引：要么给出可照抄的命令，要么明说读不到、不假装成功
     try:
         text = guide_mod.render(path, specs, [])
-        if specs:
+        if "没有可用的连接器" in text:
+            # 有连接器符号但一针网络都没解析出来时，也必须走这条"做不了"的路
+            row["features"]["guide"] = "matecheck mate" not in text
+        else:
             row["features"]["guide"] = (
                 any(s.designator in text for s in specs)
                 and "怎么算过" in text
                 and "matecheck mate" in text
             )
-        else:
-            row["features"]["guide"] = "没有可用的连接器" in text and "matecheck mate" not in text
     except Exception as exc:
         row["features"]["guide"] = False
         row["errors"].append(f"guide: {exc}"[:120])

@@ -1,10 +1,11 @@
 # 功能验收（按最初设计逐项）
 
-对每个真实工程跑 `doctor / spec / mate / measure`，并校验输出自洽：
+对每个真实工程跑 `doctor / spec / mate / measure / guide`，并校验输出自洽：
 
 - **spec**：每个连接器一节，表格行数 = 该工程连接器针数之和
 - **mate**：工程与自身对拍必须判「通过」，且无任何 finding
 - **measure**：测量表行数 = 该连接器针数，每行都有期望值与测量方法
+- **guide**：给出可照抄的命令与「怎么算过」；读不到连接器时明说，不给对接命令
 
 工程总数：**389**（非 folder 清单跳过 8）
 参与评估：**381**
@@ -15,10 +16,40 @@
 | spec | 381 | **381** | 0 |
 | mate | 207 | **207** | 0 |
 | measure | 207 | **207** | 0 |
+| guide | 381 | **353** | 28 |
 
 ## 失败明细
 
-无。
+| 工程 | 失败功能 | 说明 |
+|---|---|---|
+| `board` | guide |  |
+| `easyeda-eprj3-project` | guide |  |
+| `baseline` | guide |  |
+| `upgraded` | guide |  |
+| `case01_typec_ldo_power` | guide |  |
+| `project` | guide |  |
+| `foxbeartinyscreenboard_v1-2` | guide |  |
+| `project_adtbchcw` | guide |  |
+| `project_asushlkw` | guide |  |
+| `project_atbhyjcf` | guide |  |
+| `project_cjhtauiq` | guide |  |
+| `project_evpavxbn` | guide |  |
+| `project_gislksau` | guide |  |
+| `project_gktixpsv` | guide |  |
+| `project_glkdncjl` | guide |  |
+| `project_hlrcaxeg` | guide |  |
+| `project_kpbinrbr` | guide |  |
+| `project_nozvwzhb` | guide |  |
+| `project_paadiyml` | guide |  |
+| `project_qxhmpolm` | guide |  |
+| `project_rarhcffq` | guide |  |
+| `project_sesnqzei` | guide |  |
+| `project_wyiaurmb` | guide |  |
+| `project_xxugtatp` | guide |  |
+| `project_zdwdhnau` | guide |  |
+| `project` | guide |  |
+| `ldo-breakout` | guide |  |
+| `ldo-breakout` | guide |  |
 
 ## 跳过的工程（非 folder 清单）
 
