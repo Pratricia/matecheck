@@ -177,8 +177,21 @@ def test_signal_to_ground_short(tmp_path: Path) -> None:
 def test_interact_asks_until_conclusion(tmp_path: Path) -> None:
     """一问一答：工具要一项、人答一项，够了就给结论。"""
     report = _report(tmp_path)
-    answers = iter(["0.4", "0", "3.3", "", "15000", "0.2"])
-    diag = L.interact(report, {}, {}, ask=lambda _prompt: next(answers), say=lambda *_a: None)
+
+    def ask(prompt: str) -> str:
+        if "电阻" in prompt:
+            return "15000" if "只接主板" in prompt else "0.2"
+        if "总电流" in prompt:
+            return ""
+        if "第 1 针" in prompt:
+            return "0.4"
+        if "第 3 针" in prompt:
+            return "3.3"
+        if "地" in prompt or "第 2 针" in prompt or "第 4 针" in prompt:
+            return "0"
+        return ""
+
+    diag = L.interact(report, {}, {}, ask=ask, say=lambda *_a: None)
     assert len(diag.faults) == 1
     assert diag.faults[0].kind == "SHORT"
     assert diag.faults[0].board == "底板"

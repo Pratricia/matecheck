@@ -345,8 +345,8 @@ def diagnose(
 
     for pin, lnet, rnet, exp in _rail_pins(report, design_pins):
         net = lnet or rnet or f"pin:{pin}"
-        if net in handled:
-            continue  # 同一条网络的多根针读数相同，只分析一次
+        if net in handled and exp != 0.0:
+            continue  # 同一条电源轨的多根针读数相同，只分析一次；地针要逐针看（可能单针断地）
         handled.add(net)
         v = idx.get(_key((pin,), "both", "V"))
         if v is None:
@@ -540,18 +540,24 @@ def _diagnose_bridges(diag, idx, report, left, right, add_fault) -> None:
         if pins in seen:
             continue
         # 电源对地已经在分区里用过；这里处理"两针之间"的短路，以及信号对地
-        if "GND" in {p.upper() for p in pins}:
-            continue  # GND 是板上地测试点这个参考，不是第二根针
+        has_ref = any(p.upper() == "GND" for p in pins)
         gnd_count = sum(1 for p in pins if p in gnd_pins)
         has_rail = any(p in rail_pins for p in pins)
-        if gnd_count == 2 or (gnd_count == 1 and has_rail):
+        if has_ref:
+            other = next(p for p in pins if p.upper() != "GND")
+            if other in rail_pins:
+                continue  # 电源对 GND 测试点，已在分区里用过
+            fault_kind, what = "SHORT_GND", "信号对地短路"
+        elif gnd_count == 2 or (gnd_count == 1 and has_rail):
             continue  # 地-地是通断判据；电源-地已在分区里用过
+        elif gnd_count == 1:
+            fault_kind, what = "SHORT_GND", "信号对地短路"
+        else:
+            fault_kind, what = "BRIDGE", "两针连锡"
         seen.add(pins)
-        kind = "SHORT_GND" if gnd_count == 1 else "BRIDGE"
-        what = "信号对地短路" if gnd_count == 1 else "两针连锡"
         if cond in ("left", "right"):
             board = left if cond == "left" else right
-            add_fault(board, list(pins), None, kind, "确定",
+            add_fault(board, list(pins), None, fault_kind, "确定",
                       f"断电、只接 {board}，J1 第 {pins[0]} 与 {pins[1]} 针之间 {value:g} Ω，{what}")
         else:
             diag.next_probes.append(
