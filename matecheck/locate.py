@@ -545,8 +545,8 @@ def _diagnose_bridges(diag, idx, report, left, right, add_fault) -> None:
         has_rail = any(p in rail_pins for p in pins)
         if has_ref:
             other = next(p for p in pins if p.upper() != "GND")
-            if other in rail_pins:
-                continue  # 电源对 GND 测试点，已在分区里用过
+            if other in rail_pins or other in gnd_pins:
+                continue  # 电源/地对 GND 测试点：前者已在分区里用过，后者是地通断判据
             fault_kind, what = "SHORT_GND", "信号对地短路"
         elif gnd_count == 2 or (gnd_count == 1 and has_rail):
             continue  # 地-地是通断判据；电源-地已在分区里用过

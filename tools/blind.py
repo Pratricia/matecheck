@@ -207,7 +207,7 @@ def apply_fault(readings: dict[tuple, float], report, truth: Truth, nets, rng: r
             readings[_rk(a, b), side, "R"] = round(ohm * rng.uniform(0.9, 1.1), 3)
 
 
-def choose_one(report, nets, rng: random.Random) -> Truth | None:
+def choose_one(report, nets, rng: random.Random, only: str | None = None) -> Truth | None:
     rails = [
         (pin, lnet or rnet, exp)
         for pin, lnet, rnet in report.pins
@@ -222,60 +222,71 @@ def choose_one(report, nets, rng: random.Random) -> Truth | None:
         kinds.append("GROUND_OPEN")
     if len(signals) >= 2:
         kinds += ["BRIDGE", "SHORT_GND"]
+    if only:
+        kinds = [only]
     if not kinds:
         return None
 
-    kind = rng.choice(kinds)
-    if kind in ("SHORT", "NO_OUTPUT"):
-        pin, net, _exp = rng.choice(rails)
-        side = rng.choice(["left", "right"])
-        if kind == "NO_OUTPUT":
-            if "left" not in _sources(net, report.connector, nets):
-                return None
-            side = "left"
-        cands = [
-            f"{d}（{dev}）"
-            for d, dev in nets.get(net, [])
-            if d.upper() != report.connector.upper()
-        ]
-        culprit = rng.choice(cands) if cands else None
-        if kind == "NO_OUTPUT":
-            vnet = voltage_of(net)
-            regs = [
+    rng.shuffle(kinds)
+    for kind in kinds:
+        if kind in ("SHORT", "NO_OUTPUT"):
+            candidates = rails
+            if kind == "NO_OUTPUT":
+                candidates = [
+                    r for r in rails
+                    if "left" in _sources(r[1], report.connector, nets)
+                ]
+                if not candidates:
+                    continue
+            pin, net, _exp = rng.choice(candidates)
+            side = "left" if kind == "NO_OUTPUT" else rng.choice(["left", "right"])
+            cands = [
                 f"{d}（{dev}）"
                 for d, dev in nets.get(net, [])
                 if d.upper() != report.connector.upper()
-                and REG.search(dev or "")
-                and (dv := _reg_voltage(dev)) is not None
-                and vnet is not None
-                and abs(dv - vnet) <= 0.2
             ]
-            if not regs:
-                return None
-            culprit = rng.choice(regs)
-        return Truth(kind, side, [pin], net, culprit)
+            culprit = rng.choice(cands) if cands else None
+            if kind == "NO_OUTPUT":
+                vnet = voltage_of(net)
+                regs = [
+                    f"{d}（{dev}）"
+                    for d, dev in nets.get(net, [])
+                    if d.upper() != report.connector.upper()
+                    and REG.search(dev or "")
+                    and (
+                        (dv := _reg_voltage(dev)) is None
+                        or (vnet is not None and abs(dv - vnet) <= 0.2)
+                    )
+                ]
+                if not regs:
+                    continue
+                culprit = rng.choice(regs)
+            return Truth(kind, side, [pin], net, culprit)
 
-    if kind == "GROUND_OPEN":
-        return Truth(kind, rng.choice(["left", "right"]), [rng.choice(gnds)], "GND")
+        if kind == "GROUND_OPEN":
+            if len(gnds) < 2:
+                continue
+            return Truth(kind, rng.choice(["left", "right"]), [rng.choice(gnds)], "GND")
 
-    a = rng.choice(signals)
-    others = [s for s in signals if s[0] != a[0] and s[1] != a[1]]
-    if not others:
-        return None
-    b = rng.choice(others)
-    if kind == "SHORT_GND":
-        return Truth(kind, rng.choice(["left", "right"]), [a[0], gnds[0] if gnds else GND_REF], a[1])
-    return Truth(kind, rng.choice(["left", "right"]), [a[0], b[0]], a[1])
+        a = rng.choice(signals)
+        others = [s for s in signals if s[0] != a[0] and s[1] != a[1]]
+        if not others:
+            continue
+        b = rng.choice(others)
+        if kind == "SHORT_GND":
+            return Truth(kind, rng.choice(["left", "right"]), [a[0], gnds[0] if gnds else GND_REF], a[1])
+        return Truth(kind, rng.choice(["left", "right"]), [a[0], b[0]], a[1])
+    return None
 
 
-def choose_faults(report, nets, rng: random.Random, count: int) -> list[Truth] | None:
+def choose_faults(report, nets, rng: random.Random, count: int, only: str | None = None) -> list[Truth] | None:
     out: list[Truth] = []
     used_nets: set[str] = set()
     used_pins: set[str] = set()
     for _ in range(count * 8):
         if len(out) == count:
             return out
-        t = choose_one(report, nets, rng)
+        t = choose_one(report, nets, rng, only)
         if t is None:
             continue
         if t.net and t.net in used_nets:
@@ -289,7 +300,7 @@ def choose_faults(report, nets, rng: random.Random, count: int) -> list[Truth] |
     return None
 
 
-def run_trial(index: int, project_dir: Path, rng: random.Random, faults: int) -> Trial | None:
+def run_trial(index: int, project_dir: Path, rng: random.Random, faults: int, only: str | None = None) -> Trial | None:
     proj = load(project_dir)
     specs, _ = build_specs(proj)
     usable = [s for s in specs if s.resolved >= 2]
@@ -298,7 +309,7 @@ def run_trial(index: int, project_dir: Path, rng: random.Random, faults: int) ->
     spec = rng.choice(usable)
     report = mate_mod.mate_specs([spec], [spec], spec.designator, "主板", "对板")
     nets = net_index(proj)
-    truths = choose_faults(report, nets, rng, faults)
+    truths = choose_faults(report, nets, rng, faults, only)
     if truths is None:
         return None
 
@@ -349,6 +360,7 @@ def main() -> int:
     seed = 1
     faults = 1
     suffix = ""
+    only = ""
     render_only = False
     for a in sys.argv[1:]:
         if a.startswith("--trials"):
@@ -357,6 +369,8 @@ def main() -> int:
             seed = int(a.split("=")[-1])
         elif a.startswith("--faults"):
             faults = int(a.split("=")[-1])
+        elif a.startswith("--kind"):
+            only = a.split("=", 1)[-1].strip().upper()
         elif a.startswith("--suffix"):
             suffix = a.split("=", 1)[-1].strip("-")
         elif a == "--render-only":
@@ -383,7 +397,7 @@ def main() -> int:
                     readings=r.get("readings", 0),
                 )
             )
-        out_md.write_text(render(rows, seed=seed, faults=faults), encoding="utf-8")
+        out_md.write_text(render(rows, seed=seed, faults=faults, only=only), encoding="utf-8")
         print(f"已用 {out_json.name} 重写 {out_md.name}（{len(rows)} 题）")
         return 0
 
@@ -397,7 +411,7 @@ def main() -> int:
         attempts += 1
         d = pool.pop()
         try:
-            t = run_trial(len(rows) + 1, d, rng, faults)
+            t = run_trial(len(rows) + 1, d, rng, faults, only)
         except Exception as exc:
             print(f"! {d.name}: {type(exc).__name__}: {exc}", flush=True)
             continue
@@ -409,7 +423,7 @@ def main() -> int:
             pool = list(project_dirs)
             rng.shuffle(pool)
 
-    out_md.write_text(render(rows, seed=seed, faults=faults), encoding="utf-8")
+    out_md.write_text(render(rows, seed=seed, faults=faults, only=only), encoding="utf-8")
     out_json.write_text(
         json.dumps([dataclasses.asdict(t) for t in rows], ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -419,7 +433,7 @@ def main() -> int:
     return 0 if ok == len(rows) else 1
 
 
-def render(rows: list[Trial], seed: int = 1, faults: int = 1) -> str:
+def render(rows: list[Trial], seed: int = 1, faults: int = 1, only: str = "") -> str:
     n = len(rows)
     ok = sum(1 for t in rows if t.locate_ok)
     extra = sum(t.extra_faults for t in rows)
@@ -450,8 +464,12 @@ def render(rows: list[Trial], seed: int = 1, faults: int = 1) -> str:
         "",
         "> 这是引擎级盲测：验证「给对读数能不能推对」，不替代实物验证。",
         "",
-        f"- 题目：**{n}**，每题 **{faults}** 处故障（seed={seed}，"
-        f"`python tools/blind.py --trials={n} --seed={seed} --faults={faults}`）",
+        f"- 题目：**{n}**，每题 **{faults}** 处故障"
+        + (f"，只出 **{only}**" if only else "")
+        + f"（seed={seed}，"
+        f"`python tools/blind.py --trials={n} --seed={seed} --faults={faults}"
+        + (f" --kind={only}" if only else "")
+        + "`）",
         f"- 全部答对：**{ok}/{n}（{ok / n:.1%}）**",
         f"- 多报的故障总数：**{extra}**（0 表示没有冤枉别的板/针）",
         "",
