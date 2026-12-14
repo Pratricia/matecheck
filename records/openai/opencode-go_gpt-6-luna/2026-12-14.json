@@ -1,0 +1,14 @@
+{
+  "vendor": "openai",
+  "model": "opencode-go/gpt-6-luna",
+  "backend": "host",
+  "date": "2026-12-14",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor openai --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1) 会怎样\n`bad_power_main` 与 `bad_power_base` 的连接器 J1 不可直接对接。针 1 存在电源冲突；信息不足以判断实际后果。\n\n### 2) 为什么\n针 1 一侧是 `+5V`，另一侧是 `+3V3`，事实标记为冲突。针 2 均为 `GND`；针 3、4 的 UART 网络交叉连接，未标记冲突。\n\n### 3) 怎么改\n按事实建议，断开针 1 或修改接法，使两侧电压域独立。具体改法信息不足，需人工确认。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

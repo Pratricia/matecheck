@@ -1,0 +1,14 @@
+{
+  "vendor": "anthropic",
+  "model": "opencode-go/claude-haiku-5-5",
+  "backend": "host",
+  "date": "2026-12-14",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor anthropic --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "**1) 会怎样**\nJ1 的 1 脚在两侧分别接 +5V 和 +3V3，两者直连。按事实中的告警，这会导致反灌，并可能烧坏器件。结论为\"不可直接对接\"，严重级别为 BLOCK。\n\n**2) 为什么**\n- 1 脚：左侧 bad_power_main 为 +5V，右侧 bad_power_base 为 +3V3，触发 POWER_CONFLICT 规则。\n- 2 脚（GND 对 GND）和 3、4 脚（UART1_TX 与 UART1_RX 交叉）在事实中均未标记冲突。\n- 事实中只比较了 4 个针脚，未提供其他针脚信息。\n\n**3) 怎么改**\n- 断开 J1 第 1 脚的直连，或改接，使两侧电压域相互独立。\n- 本事实未说明哪一侧应使用哪种电压，具体改接方案信息不足，需人工确认。\n- 改接前不要上电。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

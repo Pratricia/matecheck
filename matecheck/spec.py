@@ -113,6 +113,7 @@ def _pin_key(number: str) -> tuple[int, str]:
 
 
 def render_markdown(specs: list[ConnectorSpec], issues: list[str]) -> str:
+    issues = list(dict.fromkeys(issues))
     out: list[str] = ["# 接口规格书", ""]
     out.append("> 怎么用：对接前逐针核对；把这份表发给做对板的人，作为接口定义。")
     out.append("> 表中「网络」是设计意图，「引脚名」是器件符号上的名字，两者不一致时以网络为准。")

@@ -37,6 +37,7 @@ def render(
     right: str | Path | None = None,
     connector: str | None = None,
 ) -> str:
+    issues = list(dict.fromkeys(issues))
     left_arg = str(path)
     right_arg = str(right) if right else "<对板工程目录>"
     out: list[str] = ["# 上手指引", ""]
