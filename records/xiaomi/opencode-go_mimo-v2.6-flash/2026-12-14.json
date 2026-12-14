@@ -1,0 +1,14 @@
+{
+  "vendor": "xiaomi",
+  "model": "opencode-go/mimo-v2.6-flash",
+  "backend": "host",
+  "date": "2026-12-14",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor xiaomi --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\nJ1 不可直接对接。针 1 上左侧 `bad_power_main` 的 +5V 会与右侧 `bad_power_base` 的 +3V3 直连，产生反灌电流，可能烧毁两侧器件（该冲突被标记为 BLOCK 级）。针 2 为 GND 对 GND，针 3/4 的 UART1_TX↔UART1_RX、UART1_RX↔UART1_TX 交叉对接本身无冲突——但只要针 1 不解决，整体仍不可通电对接。\n\n## 2) 为什么\n\n- **电源域不匹配**：两侧针 1 分别是 +5V 和 +3V3，属于不同电压域，直接短接会使高电压侧向低电压侧倒灌（findings 中的规则 `POWER_CONFLICT`，severity `BLOCK`）。\n- **信号侧无冲突**：共比较 4 个针，仅针 1 冲突；地针一致，UART 收发交叉是正常接法。\n- 只要存在一个 BLOCK 级冲突，整个对接即判定为“不可直接对接”。\n\n## 3) 怎么改\n\n按事实中给出的建议：\n\n- **针 1：断开或改接，两侧电压域必须独立**——不要把 +5V 与 +3V3 直接相连；若确需连接，需经电平转换/电源隔离设计（具体方案信息不足，需人工确认）。\n- 针 2、3、4 可保持现有接法。\n- 改完后重新核对，确认无 BLOCK 级冲突再对接。",
+  "ungrounded_numbers": [],
+  "pass": true
+}
