@@ -70,49 +70,61 @@ def run_case(proj_dir: Path, spec, injections: list[tuple[str, str]]) -> tuple[s
     return report.verdict, {f.rule for f in report.findings}
 
 
+def analyze_project(d: Path) -> dict | None:
+    try:
+        proj = load(d)
+        specs, _ = build_specs(proj)
+    except Exception:
+        return None
+    usable = [s for s in specs if s.resolved >= 2]
+    if not usable:
+        return None
+    spec = max(usable, key=lambda s: s.resolved)
+    pins = [(p.number, p.net or "", p.name or "") for p in spec.pins]
+
+    verdict, _ = run_case(d, spec, [])
+    row = {"project": d.name, "connector": spec.designator, "pins": spec.total, "clean": verdict, "rules": {}}
+
+    injections = build_injections(pins)
+    for rule, inj in injections.items():
+        _, found = run_case(d, spec, inj)
+        row["rules"][rule] = rule in found
+
+    # 多处叠加：取 2–3 条不同规则的注入点，针位不冲突
+    combo: list[tuple[str, str]] = []
+    used_pins: set[str] = set()
+    expected: set[str] = set()
+    for rule, inj in injections.items():
+        num = inj[0][0]
+        if num in used_pins:
+            continue
+        combo.extend(inj)
+        used_pins.add(num)
+        expected.add(rule)
+        if len(combo) >= 3:
+            break
+    if len(combo) >= 2:
+        _, found = run_case(d, spec, combo)
+        row["multi_expected"] = sorted(expected)
+        row["multi_found"] = sorted(found & expected)
+        row["multi_ok"] = expected <= found
+    return row
+
+
 def main() -> int:
-    rows = []
-    for d in sorted(CORPUS.iterdir()):
-        if not d.is_dir():
-            continue
-        try:
-            proj = load(d)
-            specs, _ = build_specs(proj)
-        except Exception:
-            continue
-        usable = [s for s in specs if s.resolved >= 2]
-        if not usable:
-            continue
-        spec = max(usable, key=lambda s: s.resolved)
-        pins = [(p.number, p.net or "", p.name or "") for p in spec.pins]
+    jobs = 10
+    for a in sys.argv[1:]:
+        if a.startswith("--jobs"):
+            jobs = int(a.split("=")[-1]) if "=" in a else jobs
 
-        verdict, _ = run_case(d, spec, [])
-        row = {"project": d.name, "connector": spec.designator, "pins": spec.total, "clean": verdict, "rules": {}}
+    dirs = [d for d in sorted(CORPUS.iterdir()) if d.is_dir()]
+    if jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
 
-        injections = build_injections(pins)
-        for rule, inj in injections.items():
-            _, found = run_case(d, spec, inj)
-            row["rules"][rule] = rule in found
-
-        # 多处叠加：取 2–3 条不同规则的注入点，针位不冲突
-        combo: list[tuple[str, str]] = []
-        used_pins: set[str] = set()
-        expected: set[str] = set()
-        for rule, inj in injections.items():
-            num = inj[0][0]
-            if num in used_pins:
-                continue
-            combo.extend(inj)
-            used_pins.add(num)
-            expected.add(rule)
-            if len(combo) >= 3:
-                break
-        if len(combo) >= 2:
-            _, found = run_case(d, spec, combo)
-            row["multi_expected"] = sorted(expected)
-            row["multi_found"] = sorted(found & expected)
-            row["multi_ok"] = expected <= found
-        rows.append(row)
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            rows = [r for r in pool.map(analyze_project, dirs) if r]
+    else:
+        rows = [r for r in (analyze_project(d) for d in dirs) if r]
 
     out = ROOT / "docs" / "RULES.md"
     out.write_text(render(rows), encoding="utf-8")
