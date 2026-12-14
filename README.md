@@ -201,6 +201,7 @@ python tools/corpus.py run   --out docs/STABILITY.md
 | P1 `mate` 对接检查 | 179 | **179** | 0 |
 | P2 `measure` 在位测量表 | 179 | **179** | 0 |
 | P3 `guide` 上手指引 | 381 | **381** | 0 |
+| P2 `locate` 故障分区（按设计读数不误报） | 179 | **179** | 0 |
 
 `mate` / `measure` 只统计**真的有 ≥2 针网名**的连接器（179 个），空连接器不算"通过"。
 其余工程的实际情况见 [`docs/LIMITS.md`](docs/LIMITS.md) 的覆盖现状表。
