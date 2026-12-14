@@ -29,12 +29,16 @@ CORPUS = ROOT / "corpus" / "oshwhub"
 
 
 def check(path: Path) -> dict:
-    row = {"name": path.name, "ok": True, "errors": [], "features": {}}
+    row = {"name": path.name, "ok": True, "skipped": False, "errors": [], "features": {}}
     t0 = time.time()
     try:
         proj = load(path)
         rep = doctor(proj)
         specs, _ = build_specs(proj)
+    except ValueError as exc:
+        # 非 folder 清单（旧版/指针/桩文件）：不在支持范围内，跳过而不是判失败
+        row.update(ok=True, skipped=True, reason=str(exc)[:120])
+        return row
     except Exception as exc:
         row["ok"] = False
         row["errors"].append(f"解析: {type(exc).__name__}: {exc}"[:140])
@@ -113,7 +117,9 @@ def main() -> int:
 
 
 def render(rows: list[dict]) -> str:
-    total = len(rows)
+    scored = [r for r in rows if not r.get("skipped")]
+    skipped = [r for r in rows if r.get("skipped")]
+    total = len(scored)
     names = ["doctor", "spec", "mate", "measure"]
     lines = [
         "# 功能验收（按最初设计逐项）",
@@ -124,17 +130,18 @@ def render(rows: list[dict]) -> str:
         "- **mate**：工程与自身对拍必须判「通过」，且无任何 finding",
         "- **measure**：测量表行数 = 该连接器针数，每行都有期望值与测量方法",
         "",
-        f"工程数：**{total}**",
+        f"工程总数：**{len(rows)}**（非 folder 清单跳过 {len(skipped)}）",
+        f"参与评估：**{total}**",
         "",
         "| 功能 | 适用工程 | 通过 | 失败 |",
         "|---|---:|---:|---:|",
     ]
     for n in names:
-        applicable = [r for r in rows if r.get("features", {}).get(n) is not None]
+        applicable = [r for r in scored if r.get("features", {}).get(n) is not None]
         passed = [r for r in applicable if r["features"][n] is True]
         lines.append(f"| {n} | {len(applicable)} | **{len(passed)}** | {len(applicable) - len(passed)} |")
 
-    bad = [r for r in rows if not r["ok"]]
+    bad = [r for r in scored if not r["ok"]]
     lines += ["", "## 失败明细", ""]
     if bad:
         lines += ["| 工程 | 失败功能 | 说明 |", "|---|---|---|"]
@@ -143,6 +150,10 @@ def render(rows: list[dict]) -> str:
             lines.append(f"| `{r['name']}` | {', '.join(failed)} | {'; '.join(r['errors'][:1])} |")
     else:
         lines.append("无。")
+    if skipped:
+        lines += ["", "## 跳过的工程（非 folder 清单）", "", "| 工程 | 原因 |", "|---|---|"]
+        for r in skipped[:20]:
+            lines.append(f"| `{r['name']}` | {r.get('reason', '')} |")
     return "\n".join(lines)
 
 

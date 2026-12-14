@@ -105,8 +105,8 @@ class Project:
         return out
 
 
-def load(path: str | Path) -> Project:
-    """接受工程目录，或目录里的 .eprj3 清单文件。"""
+def load(path: str | Path, _depth: int = 0) -> Project:
+    """接受工程目录、目录里的 .eprj3 清单，或**打包成 ZIP 的 .eprj3**。"""
     p = Path(path)
     if p.is_dir():
         candidates = sorted(p.glob("*.eprj3"))
@@ -115,10 +115,33 @@ def load(path: str | Path) -> Project:
         manifest_path = candidates[0]
         root = p
     else:
+        raw = p.read_bytes()
+        if raw[:2] == b"PK" and _depth < 2:
+            # 打包成 ZIP 的工程：解到临时目录再按目录工程处理（不改动原文件）
+            import io
+            import tempfile
+            import zipfile
+
+            tmp = Path(tempfile.mkdtemp(prefix="matecheck_zip_"))
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                z.extractall(tmp)
+            inner = sorted(tmp.rglob("*.eprj3"))
+            if not inner:
+                # 有些打包工程用 project.json 当清单
+                inner = sorted(tmp.rglob("project.json")) or sorted(tmp.rglob("*.json"))
+            if not inner:
+                raise ValueError(f"{p.name} 是 ZIP，但里面没有清单文件")
+            return load(inner[0], _depth + 1)
         manifest_path = p
         root = p.parent
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+    except UnicodeDecodeError:
+        # 少数工程清单是 GBK 编码
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="gbk"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"{manifest_path.name} 编码无法识别: {exc}") from exc
     except json.JSONDecodeError as exc:
         raise ValueError(
             f"{manifest_path.name} 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: {exc}"
