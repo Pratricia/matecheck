@@ -125,13 +125,15 @@ matecheck matrix 主板工程 底板工程 -o records
 
 ```powershell
 python tools/rule_matrix.py
+python tools/blind.py --trials=60 --seed=1
 pytest -q
 ```
 
-**画面**：`docs/RULES.md` 的规则表，然后测试全绿。
+**画面**：`docs/RULES.md` 的规则表、`docs/BLIND.md` 的盲测表，然后测试全绿。
 
 **旁白**：
 > 六类规则逐条在真实工程上注入验证：单处 284 次全检出，同一接口叠加 2–3 处错误 57 次全检出，无错时 76 个工程全部判通过。
+> 还做了盲测：随机挑真实工程、随机注入故障，只把读数交给工具，60 道单故障、20 道双故障全部答对，没有多报。
 > 边界也写在 README 里：故障分区只覆盖电源/地/短路，信号断路要靠固件或示波器；不做因果级联、不定位到元件。
 
 ---

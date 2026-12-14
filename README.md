@@ -238,6 +238,28 @@ python tools/corpus.py run   --out docs/STABILITY.md
 单个工程的解析耗时：引脚→网络匹配使用网格索引（1.0 分桶、3×3 邻格），
 4 层参考设计（2432 个导线端点、2432 次查询）实测 **136.2 ms → 2.9 ms**。
 
+### 盲测：只给读数，不许看答案
+
+随机挑真实工程、随机注入故障，用**独立的物理模型**造一套万用表读数（电压跌落、对地电阻、单侧上电、断地），
+只把读数交给工具，再对照注入的答案打分。工具看不到答案。
+
+```bash
+python tools/blind.py --trials=60 --seed=1                      # 单故障
+python tools/blind.py --trials=20 --seed=2 --faults=2 --suffix=double   # 每题两处
+python tools/blind.py --trials=6 --seed=11 --kind=NO_OUTPUT --suffix=nooutput
+```
+
+| 轮次 | 题数 | 全部答对 | 多报 |
+|---|---:|---:|---:|
+| 单故障 | 60 | **60/60** | **0** |
+| 每题 2 处 | 20 | **20/20** | **0** |
+| 只出「无输出」 | 5 | **5/5** | **0** |
+
+修复流程里，真正坏的器件落在候选清单内的比例（候选上限 8 个）：单故障 8/11、双故障 6/6、无输出 5/5。
+
+明细与每题的注入/结论见 [`docs/BLIND.md`](docs/BLIND.md)、[`docs/BLIND-double.md`](docs/BLIND-double.md)。
+这是引擎级盲测：验证"给对读数能不能推对"，不替代实物验证。
+
 ## 验收表
 
 | # | 能力 | 命令 | 预期 | 状态 |

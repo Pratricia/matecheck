@@ -486,7 +486,7 @@ def render(rows: list[Trial], seed: int = 1, faults: int = 1, only: str = "") ->
             "## 修复流程是否包含真正的坏件",
             "",
             f"- 有明确坏件的题：**{len(culprit_rows)}**",
-            f"- 坏件出现在候选列表里：**{culprit_ok}/{len(culprit_rows)}**",
+            f"- 坏件出现在候选列表里（候选上限 8 个）：**{culprit_ok}/{len(culprit_rows)}**",
         ]
         if ranks:
             rs = sorted(ranks)

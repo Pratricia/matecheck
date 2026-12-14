@@ -7,29 +7,31 @@
 
 > 这是引擎级盲测：验证「给对读数能不能推对」，不替代实物验证。
 
-- 题目：**3**，每题 **1** 处故障，只出 **NO_OUTPUT**（seed=11，`python tools/blind.py --trials=3 --seed=11 --faults=1 --kind=NO_OUTPUT`）
-- 全部答对：**3/3（100.0%）**
+- 题目：**5**，每题 **1** 处故障，只出 **NO_OUTPUT**（seed=11，`python tools/blind.py --trials=5 --seed=11 --faults=1 --kind=NO_OUTPUT`）
+- 全部答对：**5/5（100.0%）**
 - 多报的故障总数：**0**（0 表示没有冤枉别的板/针）
 
 ## 按故障类型
 
 | 类型 | 注入次数 | 定位正确 |
 |---|---:|---:|
-| NO_OUTPUT | 3 | **3** |
+| NO_OUTPUT | 5 | **5** |
 
 ## 修复流程是否包含真正的坏件
 
-- 有明确坏件的题：**3**
-- 坏件出现在候选列表里：**2/3**
-- 拆到第几个才找到（中位数）：**3**；最好 3，最差 3
+- 有明确坏件的题：**5**
+- 坏件出现在候选列表里（候选上限 8 个）：**5/5**
+- 拆到第几个才找到（中位数）：**6**；最好 3，最差 7
 
 ## 明细
 
 | # | 工程 | 注入（板·针·类型） | 工具结论 | 全对 | 多报 | 坏件在候选里 |
 |---:|---|---|---|---:|---:|---|
-| 1 | `wu-shua-dian-ji-kai-fa-ping-ta` | left·主板·1·NO_OUTPUT | 主板·1·NO_OUTPUT | ✅ | 0 | **否** |
+| 1 | `wu-shua-dian-ji-kai-fa-ping-ta` | left·主板·1·NO_OUTPUT | 主板·1·NO_OUTPUT | ✅ | 0 | 是 |
 | 2 | `project_eosflgat` | left·主板·4·NO_OUTPUT | 主板·4·NO_OUTPUT | ✅ | 0 | 是 |
 | 3 | `tai-shan-pai-1f-jin-shou-zhi-h` | left·主板·258·NO_OUTPUT | 主板·256·NO_OUTPUT | ✅ | 0 | 是 |
+| 4 | `project_cgwwdszh` | left·主板·5·NO_OUTPUT | 主板·1·NO_OUTPUT | ✅ | 0 | 是 |
+| 5 | `project_dxxgzktm` | left·主板·3·NO_OUTPUT | 主板·3·NO_OUTPUT | ✅ | 0 | 是 |
 
 ## 错误分析
 

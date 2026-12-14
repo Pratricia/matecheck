@@ -24,8 +24,8 @@
 ## 修复流程是否包含真正的坏件
 
 - 有明确坏件的题：**11**
-- 坏件出现在候选列表里：**7/11**
-- 拆到第几个才找到（中位数）：**2**；最好 1，最差 6
+- 坏件出现在候选列表里（候选上限 8 个）：**8/11**
+- 拆到第几个才找到（中位数）：**3**；最好 1，最差 8
 
 ## 明细
 
@@ -42,7 +42,7 @@
 | 9 | `project_nbrdteen` | right·对板·2/1·BRIDGE | 对板·1/2·BRIDGE | ✅ | 0 | — |
 | 10 | `project_nkxlwrgx` | right·对板·B4A9·SHORT | 对板·A4B9·SHORT | ✅ | 0 | 是 |
 | 11 | `project_tdidpuvw` | left·主板·3/1·BRIDGE | 主板·1/3·BRIDGE | ✅ | 0 | — |
-| 12 | `project_dxxgzktm` | right·对板·3·SHORT | 对板·3·SHORT | ✅ | 0 | **否** |
+| 12 | `project_dxxgzktm` | right·对板·3·SHORT | 对板·3·SHORT | ✅ | 0 | 是 |
 | 13 | `project_nwqxhitp` | left·主板·3/2·BRIDGE | 主板·2/3·BRIDGE | ✅ | 0 | — |
 | 14 | `guang-zhou-da-xue-jin-chang-da` | left·主板·1/6·BRIDGE | 主板·1/6·BRIDGE | ✅ | 0 | — |
 | 15 | `project_lorblnaq` | right·对板·1/7·BRIDGE | 对板·1/7·BRIDGE | ✅ | 0 | — |
