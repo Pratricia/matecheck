@@ -37,6 +37,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"网络名挂载点类型: {kinds}")
     for note in rep.notes:
         print(f"! {note}")
+    print()
+    if rep.live_elements == 0:
+        print("结论：这个工程读不出原理图内容，先确认工程是否下载完整。")
+    elif rep.connector_candidates == 0:
+        print("结论：没有可用连接器，做不了对接检查。")
+        print("      常见原因：标准版/旧版工程，或连接器画成焊盘/金手指。")
+    else:
+        print(f"结论：可以继续。下一步 `matecheck spec {args.path}` 看针表。")
     return 0
 
 
@@ -54,6 +62,22 @@ def cmd_spec(args: argparse.Namespace) -> int:
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
         print(f"已写入 {args.out}（{len(specs)} 个连接器）")
+    else:
+        print(text)
+    return 0
+
+
+def cmd_guide(args: argparse.Namespace) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    from . import guide as guide_mod
+
+    proj = project.load(Path(args.path))
+    specs, issues = spec.build_specs(proj)
+    text = guide_mod.render(args.path, specs, issues, args.right, args.connector)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"已写入 {args.out}")
     else:
         print(text)
     return 0
@@ -189,6 +213,13 @@ def main(argv: list[str] | None = None) -> int:
     p_mate.add_argument("--table", action="store_true", help="输出原始冲突表（默认输出排查指引）")
     p_mate.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_mate.set_defaults(func=cmd_mate)
+
+    p_guide = sub.add_parser("guide", help="上手指引：照着做的检查步骤")
+    p_guide.add_argument("path", help="工程目录或 .eprj3 文件")
+    p_guide.add_argument("right", nargs="?", help="对板工程目录（可选，给了就写进命令）")
+    p_guide.add_argument("--connector", "-c", help="连接器位号，如 J1")
+    p_guide.add_argument("--out", "-o", help="写入 Markdown 文件")
+    p_guide.set_defaults(func=cmd_guide)
 
     p_measure = sub.add_parser("measure", help="接插件在位测量表（每针期望值）")
     p_measure.add_argument("left")

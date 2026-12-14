@@ -89,18 +89,66 @@ def direction(net: str | None) -> str | None:
     return None
 
 
-def diff_sign(net: str | None) -> str | None:
+_SEG = re.compile(r"[_\-. ]+")
+
+
+def counterpart(net: str, sign: str) -> str:
+    """把网络名的极性记号翻过来：D+↔D-、DP↔DM、D0P↔D0N、+↔-。"""
+    raw = net.strip()
+    seg = _SEG.split(raw)[-1]
+    up = seg.upper()
+    if up.endswith("D+"):
+        new = seg[:-2] + "D-"
+    elif up.endswith("D-"):
+        new = seg[:-2] + "D+"
+    elif up in ("DP", "DM"):
+        new = "DM" if up == "DP" else "DP"
+    elif up.endswith("+"):
+        new = seg[:-1] + "-"
+    elif up.endswith("-"):
+        new = seg[:-1] + "+"
+    elif up in ("P", "N"):
+        new = "N" if up == "P" else "P"
+    else:
+        new = seg[:-1] + ("N" if up.endswith("P") else "P")
+    return (raw[: len(raw) - len(seg)] + new).upper()
+
+
+def diff_sign(net: str | None, peers: frozenset[str] | set[str] | None = None) -> str | None:
+    """判断差分极性。
+
+    只认网络名的**最后一段**，避免 `MIPI_DPHY`（DP 在中间）、`LED+`（D+ 是子串）误判。
+    `P/N`、`+/-` 这类弱记号还要求同一条连接器上存在反向网络，才当差分对。
+    """
     if not net:
         return None
-    up = net.upper()
-    if "D+" in up or "DP" in up:
-        return "+"
-    if "D-" in up or "DM" in up:
-        return "-"
-    return None
+    seg = _SEG.split(net.strip())[-1].upper()
+    if not seg:
+        return None
+    strict = False
+    if seg in ("D+", "D-"):
+        sign, strict = ("+" if seg == "D+" else "-"), True
+    elif seg in ("DP", "DM"):
+        sign, strict = ("+" if seg == "DP" else "-"), True
+    elif seg.endswith("+") or seg.endswith("-"):
+        sign = "+" if seg.endswith("+") else "-"
+    elif re.fullmatch(r"[A-Z]*\d*[PN]", seg) or seg in ("P", "N"):
+        sign = "+" if seg.endswith("P") else "-"
+    else:
+        return None
+    if strict:
+        return sign
+    if not peers:
+        return None
+    return sign if counterpart(net, sign) in peers else None
 
 
-def compare_pin(pin: str, a: str | None, b: str | None) -> list[Finding]:
+def compare_pin(
+    pin: str,
+    a: str | None,
+    b: str | None,
+    peers: frozenset[str] | set[str] | None = None,
+) -> list[Finding]:
     out: list[Finding] = []
 
     if not a and not b:
@@ -144,6 +192,17 @@ def compare_pin(pin: str, a: str | None, b: str | None) -> list[Finding]:
         )
         return out
 
+    # 差分对先判：同一对差分线天然同方向，不能按 TX/RX 未交叉处理
+    sa, sb = diff_sign(a, peers), diff_sign(b, peers)
+    if sa or sb:
+        if sa != sb:
+            out.append(
+                Finding(pin, "DIFF_POLARITY", "BLOCK", a, b,
+                        f"针 {pin}：极性对不上（{a} 对 {b}），差分对接反或接错线",
+                        "换成该差分对的另一针（D+↔D- / P↔N），两侧成对交换")
+            )
+        return out
+
     da, db = direction(a), direction(b)
     if da and db and da == db:
         out.append(
@@ -152,14 +211,6 @@ def compare_pin(pin: str, a: str | None, b: str | None) -> list[Finding]:
                     "交换两条数据针（TX↔RX）")
         )
         return out
-
-    sa, sb = diff_sign(a), diff_sign(b)
-    if sa and sb and sa != sb:
-        out.append(
-            Finding(pin, "DIFF_POLARITY", "BLOCK", a, b,
-                    f"针 {pin}：差分极性相反（{sa} 对 {sb}）",
-                    "交换该差分对的两针")
-        )
     return out
 
 
@@ -203,6 +254,12 @@ def mate_specs(
         )
 
     rmap = {p.number: p for p in rspec.pins}
+    peers = {
+        p.net.strip().upper()
+        for s in (lspec, rspec)
+        for p in s.pins
+        if p.net and p.net.strip()
+    }
     unnamed = 0
     for lp in lspec.pins:
         rp = rmap.get(lp.number)
@@ -211,7 +268,7 @@ def mate_specs(
         report.pins.append((lp.number, lp.net, rp.net))
         if not lp.net and not rp.net:
             unnamed += 1
-        report.findings.extend(compare_pin(lp.number, lp.net, rp.net))
+        report.findings.extend(compare_pin(lp.number, lp.net, rp.net, peers))
     if unnamed:
         report.notes.append(f"{unnamed} 针两侧都没有网名，未参与比对（需人工确认）")
     return report

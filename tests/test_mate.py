@@ -150,3 +150,34 @@ def test_diff_polarity(tmp_path: Path) -> None:
     )
     # 交换后两侧同针分别是 DP/DM 与 DM/DP，极性判定应报警
     assert "DIFF_POLARITY" in codes(mate_mod.mate(left, right))
+
+
+def test_diff_polarity_not_confused_with_direction(tmp_path: Path) -> None:
+    """差分对两侧都是 RX，天然同方向，不能报成 TX/RX 未交叉。"""
+    left, right = _pair(
+        tmp_path,
+        [("1", "MIPI_DPHY_CSI1_RX_D0P", "A"), ("2", "MIPI_DPHY_CSI1_RX_D0N", "B")],
+        [("1", "MIPI_DPHY_CSI1_RX_D0N", "A"), ("2", "MIPI_DPHY_CSI1_RX_D0P", "B")],
+    )
+    found = codes(mate_mod.mate(left, right))
+    assert "DIFF_POLARITY" in found
+    assert "DIRECTION" not in found
+
+
+def test_diff_sign_ignores_embedded_markers() -> None:
+    """`DPHY`、`LED+` 里的 DP / D+ 是子串，不能当成差分极性。"""
+    peers = {"MIPI_DPHY_CSI1_RX_D0P", "MIPI_DPHY_CSI1_RX_D0N"}
+    assert mate_mod.diff_sign("MIPI_DPHY_CSI1_RX_D0P", peers) == "+"
+    assert mate_mod.diff_sign("MIPI_DPHY_CSI1_RX_D0N", peers) == "-"
+    # 单看名字不认（DPHY 里的 DP 不是极性）；没有对侧网络时不猜
+    assert mate_mod.diff_sign("MIPI_DPHY_CSI1_RX_D0P") is None
+    assert mate_mod.diff_sign("VIN") is None
+    assert mate_mod.diff_sign("I2C_DSI_VCC_LED+", {"I2C_DSI_VCC_LED+"}) is None
+
+
+def test_diff_sign_requires_counterpart_for_weak_marks() -> None:
+    """`+/-`、`P/N` 这类弱记号，必须连接器上真有反向网络才算差分对。"""
+    assert mate_mod.diff_sign("LED_A+", {"LED_A+", "LED_A-"}) == "+"
+    assert mate_mod.diff_sign("LED_A+", {"LED_A+"}) is None
+    assert mate_mod.diff_sign("CLKP", {"CLKP", "CLKN"}) == "+"
+    assert mate_mod.diff_sign("VIN", {"VIN"}) is None

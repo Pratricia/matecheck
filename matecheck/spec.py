@@ -117,6 +117,22 @@ def render_markdown(specs: list[ConnectorSpec], issues: list[str]) -> str:
     out.append("> 怎么用：对接前逐针核对；把这份表发给做对板的人，作为接口定义。")
     out.append("> 表中「网络」是设计意图，「引脚名」是器件符号上的名字，两者不一致时以网络为准。")
     out.append("")
+    if specs:
+        usable = [s for s in specs if s.resolved >= 2]
+        out.append(
+            f"共 **{len(specs)}** 个连接器、{sum(s.total for s in specs)} 针；"
+            f"其中 **{len(usable)}** 个可用于对接检查（≥2 针有网名）。"
+        )
+        out.append("")
+        short = [s for s in specs if s.resolved < s.total]
+        if short:
+            detail = "、".join(f"{s.designator} {s.resolved}/{s.total}" for s in short[:8])
+            out.append(f"针数未全部解析：{detail}（这些针在对接检查里按「未命名」处理，不会被当成通过）")
+            out.append("")
+        if len(specs) > 1:
+            best = max(specs, key=lambda s: (s.resolved, -s.total))
+            out.append(f"先看 **{best.designator}**：它有 {best.resolved} 针有网名，是这份工程里最完整的接口。")
+            out.append("")
     for spec in specs:
         out.append(f"## {spec.designator} · {spec.device or '未知器件'}")
         if spec.footprint:

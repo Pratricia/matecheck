@@ -18,7 +18,13 @@ def test_initialize_and_tool_list() -> None:
     assert init["result"]["serverInfo"]["name"] == "matecheck"
     listed = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     names = [t["name"] for t in listed["result"]["tools"]]
-    assert names == ["matecheck_doctor", "matecheck_spec", "matecheck_mate"]
+    assert names == [
+        "matecheck_doctor",
+        "matecheck_spec",
+        "matecheck_mate",
+        "matecheck_measure",
+        "matecheck_guide",
+    ]
 
 
 def test_tools_call_doctor_spec_mate(tmp_path: Path) -> None:
@@ -48,6 +54,15 @@ def test_tools_call_doctor_spec_mate(tmp_path: Path) -> None:
     text = mate["content"][0]["text"]
     assert "POWER_CONFLICT" in text
     assert "不可直接对接" in text
+    # 返回的是能照着做的指引，不是光一张表
+    assert "第一步做什么" in text
+    assert "先断电" in text
+
+    table = call("matecheck_measure", {"left": str(left), "right": str(right), "connector": "J1"})
+    assert "期望值" in table["content"][0]["text"]
+
+    guide = call("matecheck_guide", {"path": str(left), "right": str(right), "connector": "J1"})
+    assert "matecheck mate" in guide["content"][0]["text"]
 
 
 def test_unknown_tool_returns_error() -> None:

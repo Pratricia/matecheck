@@ -101,6 +101,18 @@ def render(table: MeasureTable) -> str:
         out.append(f"| {r.pin} | {r.left_net or '—'} | {r.right_net or '—'} | {r.expected} | {r.method} |")
     out.append("")
     out.append("> 期望值由网络名推导，未做供电路径分析。实测与期望不符时，先确认探针位置，再查供电路径。")
+    out.append("")
+    out.append("## 读数不对怎么办")
+    out.append("")
+    out.append("| 现象 | 先查什么 |")
+    out.append("|---|---|")
+    out.append("| 电源针 0 V | 上一级是否供电、保险丝/磁珠是否断开、使能脚是否拉高 |")
+    out.append("| 电源针偏低或偏高 | 负载是否短路、限流是否触发、稳压器是否工作 |")
+    out.append("| 地针不通（断电测） | 连接器接触、焊盘、共地螺丝 |")
+    out.append("| 信号针一直是同一个电平 | 上拉/下拉、使能、对端器件是否上电 |")
+    out.append("| 差分两针电压明显不对称 | 是否接反极性、终端电阻是否装 |")
+    out.append("")
+    out.append("量到异常先别反复插拔：记下针号与读数，回到 `mate` 报告里查这一针的判定，再决定改线还是改板。")
     if table.notes:
         out += ["", "## 备注"] + [f"- {n}" for n in table.notes]
     return "\n".join(out)

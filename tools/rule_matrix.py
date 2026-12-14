@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 from matecheck import mate as mate_mod  # noqa: E402
 from matecheck.fixture import build_project  # noqa: E402
-from matecheck.mate import direction, diff_sign, is_ground, voltage_of  # noqa: E402
+from matecheck.mate import counterpart, direction, diff_sign, is_ground, voltage_of  # noqa: E402
 from matecheck.project import load  # noqa: E402
 from matecheck.spec import build_specs  # noqa: E402
 
@@ -38,21 +38,29 @@ def _other_voltage(net: str | None) -> str:
 
 
 def build_injections(pins: list[tuple[str, str, str]]) -> dict[str, list[tuple[str, str]]]:
-    """返回 {规则: [(针号, 新网络)]}，每条规则最多一个可注入点。"""
+    """返回 {规则: [(针号, 新网络)]}，每条规则最多一个可注入点。
+
+    注入方式贴近真实改错：差分极性是把该针换成**对板上真实存在的反极性网络**，
+    不凭空造名（否则测的是改名，不是接反）。
+    """
+    peers = {net.strip().upper() for _num, net, _name in pins if net}
     out: dict[str, list[tuple[str, str]]] = {}
     for num, net, _name in pins:
         if not net:
             continue
+        sign = diff_sign(net, peers)
+        if "DIFF_POLARITY" not in out and sign:
+            opp = counterpart(net, sign)
+            if opp in peers:
+                out["DIFF_POLARITY"] = [(num, opp)]
         if "POWER_CONFLICT" not in out and voltage_of(net) is not None:
             out["POWER_CONFLICT"] = [(num, _other_voltage(net))]
         if "POWER_TO_GROUND" not in out and is_ground(net):
             out["POWER_TO_GROUND"] = [(num, "+5V")]
         if "POWER_TO_SIGNAL" not in out and voltage_of(net) is None and not is_ground(net):
             out["POWER_TO_SIGNAL"] = [(num, "+5V")]
-        if "DIRECTION" not in out and direction(net) is not None:
+        if "DIRECTION" not in out and direction(net) is not None and sign is None:
             out["DIRECTION"] = [(num, net + "_ALT")]
-        if "DIFF_POLARITY" not in out and diff_sign(net) == "+":
-            out["DIFF_POLARITY"] = [(num, net.replace("D+", "D-").replace("DP", "DM"))]
         if "OPEN_PIN" not in out and not is_ground(net) and voltage_of(net) is None:
             out["OPEN_PIN"] = [(num, "")]
     return out

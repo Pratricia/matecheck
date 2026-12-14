@@ -1,6 +1,6 @@
 """最小 MCP 服务（stdio，换行分隔的 JSON-RPC）。
 
-只暴露三个只读工具，与 CLI 共用同一套引擎，保证"Agent 看到的"和"人看到的"一致。
+只暴露只读工具，与 CLI 共用同一套引擎，保证"Agent 看到的"和"人看到的"一致。
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 from . import spec as spec_mod
 from . import mate as mate_mod
 from . import analyze, project
-from .mate import render as render_mate
+from .mate import render_guide
 
 PROTOCOL = "2024-11-05"
 
@@ -49,6 +49,32 @@ TOOLS = [
                 "connector": {"type": "string"},
             },
             "required": ["left", "right"],
+        },
+    },
+    {
+        "name": "matecheck_measure",
+        "description": "接插件在位测量表：每针期望值、测量方法与建议先测哪几针。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "left": {"type": "string"},
+                "right": {"type": "string"},
+                "connector": {"type": "string"},
+            },
+            "required": ["left", "right"],
+        },
+    },
+    {
+        "name": "matecheck_guide",
+        "description": "上手指引：这个工程该怎么查、怎么测，给出可直接照抄的命令。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "right": {"type": "string"},
+                "connector": {"type": "string"},
+            },
+            "required": ["path"],
         },
     },
 ]
@@ -90,7 +116,20 @@ def call_tool(name: str, args: dict) -> dict:
             left = project.load(Path(args["left"]))
             right = project.load(Path(args["right"]))
             report = mate_mod.mate(left, right, args.get("connector"))
-            return _text(render_mate(report))
+            return _text(render_guide(report))
+        if name == "matecheck_measure":
+            from . import measure as measure_mod
+
+            left = project.load(Path(args["left"]))
+            right = project.load(Path(args["right"]))
+            table = measure_mod.build_table(left, right, args.get("connector"))
+            return _text(measure_mod.render(table))
+        if name == "matecheck_guide":
+            from . import guide as guide_mod
+
+            proj = project.load(Path(args["path"]))
+            specs, issues = spec_mod.build_specs(proj)
+            return _text(guide_mod.render(args["path"], specs, issues, args.get("right"), args.get("connector")))
         return _text(f"未知工具: {name}", True)
     except Exception as exc:  # 工具错误要回给客户端，不能把服务打挂
         return _text(f"{type(exc).__name__}: {exc}", True)

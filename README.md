@@ -45,6 +45,9 @@ python -m pip install -e .
 ## 用法
 
 ```bash
+# 上手指引：这个工程该怎么查、怎么测（命令可直接照抄）
+matecheck guide path/to/board path/to/base
+
 # 自检：工程能还原出什么
 matecheck doctor path/to/board
 
@@ -57,6 +60,9 @@ matecheck mate path/to/main path/to/base --connector J1 --out mate.md
 # 同一工程内的两块板
 matecheck mate path/to/project --boards "主板,底板" --connector J1 --out mate.md
 
+# 在位测量表（每针期望值 + 先测哪几针）
+matecheck measure path/to/main path/to/base --connector J1 --out measure.md
+
 # 模型解释（只解释引擎结论，禁止自算数字）
 matecheck explain path/to/main path/to/base -v deepseek --case bad_power -o records
 
@@ -67,7 +73,10 @@ matecheck matrix path/to/main path/to/base --vendors deepseek,zhipu -o records
 matecheck mcp
 ```
 
-MCP 暴露三个只读工具：`matecheck_doctor` / `matecheck_spec` / `matecheck_mate`，与 CLI 共用同一套引擎。
+`mate` 默认输出**排查指引**：结论 → 第一步做什么（含"先断电"）→ 按顺序处理（每条带现状/后果/怎么改/怎么验）→ 处理完之后。
+要看原始冲突表加 `--table`。`measure` 会先给"建议先测哪几针"（只列电源与地），`spec` 会说明网络与引脚名谁优先。
+
+MCP 暴露五个只读工具：`matecheck_doctor` / `matecheck_spec` / `matecheck_mate` / `matecheck_measure` / `matecheck_guide`，与 CLI 共用同一套引擎。
 
 退出码：`mate` 判"通过"返回 0，否则返回 1，可直接用于 CI 门禁。
 
