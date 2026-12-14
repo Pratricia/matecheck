@@ -24,13 +24,15 @@ from matecheck import mate as mate_mod  # noqa: E402
 from matecheck import measure as measure_mod  # noqa: E402
 from matecheck import guide as guide_mod  # noqa: E402
 from matecheck import locate as locate_mod  # noqa: E402
+from matecheck import fix as fix_mod  # noqa: E402
+from matecheck.mate import is_ground  # noqa: E402
 from matecheck.analyze import doctor  # noqa: E402
 from matecheck.project import load  # noqa: E402
 from matecheck.spec import build_specs, render_markdown  # noqa: E402
 
 CORPUS = ROOT / "corpus" / "oshwhub"
 PARTS = ROOT / "corpus" / "acceptance-parts"
-ACCEPT_VERSION = 2  # 验收逻辑变了就 +1，旧分片自动失效
+ACCEPT_VERSION = 3  # 验收逻辑变了就 +1，旧分片自动失效
 
 
 def check(path: Path) -> dict:
@@ -114,6 +116,48 @@ def check(path: Path) -> dict:
             row["errors"].append(f"locate: {exc}"[:120])
     else:
         row["features"]["locate"] = None
+
+    # 分步修复：给一个真实短路读数，必须产出有序步骤
+    if usable:
+        try:
+            spec = max(usable, key=lambda s: (s.resolved, -s.total))
+            report = mate_mod.mate_specs([spec], [spec], spec.designator)
+            rails = [
+                (pin, lnet, rnet, exp)
+                for pin, lnet, rnet in report.pins
+                if (exp := locate_mod.expected_voltage(lnet, rnet)) is not None
+            ]
+            rail = next((x for x in rails if x[3] > 0.5), None)
+            gnd = next(
+                (
+                    pin
+                    for pin, lnet, rnet in report.pins
+                    if is_ground(lnet) or is_ground(rnet)
+                ),
+                None,
+            )
+            if rail and gnd:
+                pin = rail[0]
+                readings = [
+                    locate_mod.Reading((p,), "both", "V", 0.4 if p == pin else exp)
+                    for p, _l, _r, exp in rails
+                ]
+                readings += [
+                    locate_mod.Reading((pin, gnd), "left", "R", 12000),
+                    locate_mod.Reading((pin, gnd), "right", "R", 0.2),
+                ]
+                diag = locate_mod.diagnose(report, readings)
+                plans = fix_mod.build_plans(diag, report)
+                row["features"]["fix"] = bool(
+                    plans and plans[0].steps and plans[0].steps[0].measure
+                )
+            else:
+                row["features"]["fix"] = None
+        except Exception as exc:
+            row["features"]["fix"] = False
+            row["errors"].append(f"fix: {exc}"[:120])
+    else:
+        row["features"]["fix"] = None
 
     row["seconds"] = round(time.time() - t0, 2)
     row["ok"] = all(v is not False for v in row["features"].values())
@@ -228,17 +272,18 @@ def render(rows: list[dict]) -> str:
     scored = [r for r in rows if not r.get("skipped")]
     skipped = [r for r in rows if r.get("skipped")]
     total = len(scored)
-    names = ["doctor", "spec", "mate", "measure", "guide", "locate"]
+    names = ["doctor", "spec", "mate", "measure", "guide", "locate", "fix"]
     lines = [
         "# 功能验收（按最初设计逐项）",
         "",
-        "对每个真实工程跑 `doctor / spec / mate / measure / guide / locate`，并校验输出自洽：",
+        "对每个真实工程跑 `doctor / spec / mate / measure / guide / locate / fix`，并校验输出自洽：",
         "",
         "- **spec**：每个连接器一节，表格行数 = 该工程连接器针数之和",
         "- **mate**：工程与自身对拍必须判「通过」，且无任何 finding（只统计有 ≥2 针网名的连接器）",
         "- **measure**：测量表行数 = 该连接器针数，每行都有期望值与测量方法",
         "- **guide**：给出可照抄的命令与「怎么算过」；读不到连接器时明说，不给对接命令",
         "- **locate**：喂一份「完全符合设计」的读数，必须判无异常（不误报）",
+        "- **fix**：给一个真实短路读数，必须产出有序修复步骤（每步带测量项）",
         "",
         f"工程总数：**{len(rows)}**（非 folder 清单跳过 {len(skipped)}）",
         f"参与评估：**{total}**",

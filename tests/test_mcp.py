@@ -24,6 +24,7 @@ def test_initialize_and_tool_list() -> None:
         "matecheck_mate",
         "matecheck_measure",
         "matecheck_locate",
+        "matecheck_fix",
         "matecheck_guide",
     ]
 
@@ -103,6 +104,22 @@ def test_tools_call_doctor_spec_mate(tmp_path: Path) -> None:
     text = located["content"][0]["text"]
     assert "对地短路" in text
     assert "CR" in text
+
+    fixed = call(
+        "matecheck_fix",
+        {
+            "left": str(clean_l),
+            "right": str(clean_r),
+            "connector": "J1",
+            "readings": [
+                {"pins": ["1"], "condition": "both", "kind": "V", "value": 0.4},
+                {"pins": ["1", "2"], "condition": "left", "kind": "R", "value": 15000},
+                {"pins": ["1", "2"], "condition": "right", "kind": "R", "value": 0.2},
+            ],
+        },
+    )
+    fix_text = fixed["content"][0]["text"]
+    assert "修复流程" in fix_text and "修好的标准" in fix_text
 
 
 def test_unknown_tool_returns_error() -> None:

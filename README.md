@@ -24,8 +24,9 @@ MateCheck 不让人自己分析：它给出测点，人照着量电压/电阻，
 | P0 | **接口规格书**：连接器逐针表（针号 / 网络 / 分类 / 引脚名），Markdown 输出 | ✅ |
 | P1 | **对接检查**：两块板逐针对拍，6 类判定 + 冲突清单 + 改针建议 | ✅ 核心规则 |
 | P2 | **故障分区**：给实测电压/电阻，判断**哪块板、哪一针、共几处**，并给出依据 | ✅ 核心闭环 |
-| P3 | **在位测量表**：插着板子不拆，每一针该是多少伏、用什么表测 | ✅ |
-| P4 | **上手指引**：先做什么、命令是什么、看什么、怎么算过 | ✅ |
+| P3 | **分步修复**：一处一处来，每步测什么、通过/不通过怎么办，复验通过才算修好 | ✅ 核心闭环 |
+| P4 | **在位测量表**：插着板子不拆，每一针该是多少伏、用什么表测 | ✅ |
+| P5 | **上手指引**：先做什么、命令是什么、看什么、怎么算过 | ✅ |
 
 ### 闭环怎么走
 
@@ -37,11 +38,13 @@ mate      两块板的设计对不对（不用测就能判）
 measure   该测哪几针、期望多少
   ↓
 locate    把实测值交回来 → 哪块板、哪一针、几处问题
+  ↓
+fix       一步一步改，每步回报读数；复验通过才收工
 ```
 
-人只负责照着测，判断由工具做。
+人只负责照着测、照着改，判断由工具做。
 
-分区方法、判据与限制见 [`docs/LOCATE.md`](docs/LOCATE.md)。
+分区方法、判据与限制见 [`docs/LOCATE.md`](docs/LOCATE.md)；修复流程见 [`docs/FIX.md`](docs/FIX.md)。
 
 ### P1 的判定规则
 
@@ -101,6 +104,10 @@ matecheck locate path/to/main path/to/base --connector J1 --values readings.csv 
 # 一问一答：工具问一项，人测一项
 matecheck locate path/to/main path/to/base --connector J1 --ask
 
+# 分步修复：给修复流程；加 --ask 就一边问读数一边带你修
+matecheck fix path/to/main path/to/base --connector J1 --values readings.csv -o fix.md
+matecheck fix path/to/main path/to/base --connector J1 --ask
+
 # 模型解释（只解释引擎结论，禁止自算数字）
 matecheck explain path/to/main path/to/base -v deepseek --case bad_power -o records
 
@@ -144,7 +151,7 @@ matecheck locate fixtures/good_main fixtures/good_base -c J1 --values fixtures/r
 - 接上时 0.4 V（期望 5 V）；断电只接 good_base，该针对地 0.2 Ω（good_main 侧 15000 Ω）
 ```
 
-MCP 暴露六个只读工具：`matecheck_doctor` / `matecheck_spec` / `matecheck_mate` / `matecheck_measure` / `matecheck_locate` / `matecheck_guide`，与 CLI 共用同一套引擎。
+MCP 暴露七个只读工具：`matecheck_doctor` / `matecheck_spec` / `matecheck_mate` / `matecheck_measure` / `matecheck_locate` / `matecheck_fix` / `matecheck_guide`，与 CLI 共用同一套引擎。
 
 退出码：`mate` 判"通过"返回 0，否则返回 1，可直接用于 CI 门禁。
 
@@ -255,12 +262,16 @@ python tools/corpus.py run   --out docs/STABILITY.md
 | 18 | **故障分区：多处** | 同上 | 两块板各有故障时，分别列出并计数（`tests/test_locate.py::test_two_faults_on_two_boards_are_counted`） | ✅ |
 | 19 | 证据不足不硬判 | 只给一针电压 | 结论为"需要补测"，并列出下一轮测点 | ✅ |
 | 20 | 设计层与实物层分开 | 设计冲突的板对 + 读数 | 先报设计问题，不让人去测 | ✅ |
+| 21 | **分步修复** | `matecheck fix <主板> <对板> -c J1 --values readings.csv` | 每处故障给出有序步骤、判据、复验标准 | ✅ |
+| 22 | **修复引导** | 同上加 `--ask` | 每步收一个读数，通过进下一步，复验通过才算修好 | ✅ |
+| 23 | 修不好不硬指 | 候选器件都拆过仍短路 | 明说"短路在板内/连接器"，给割线分段/换板建议（`tests/test_fix.py`） | ✅ |
 
 ## 现有限制
 
 - **支持同一接口上多处独立错位**（叠加 2–3 处不同规则已验证 57/57 全部报出）；不做**因果/级联分析**，比如"某针短路导致另一针电压异常"这类连带效应不推演
 - 只覆盖**电源/地/方向/差分/悬空/针数**六类，不做信号完整性
 - `locate` 能分区的是**电源/地/短路/连锡/无输出**；信号针的断路要靠固件或示波器，工具只给测量方案
+- `fix` 给的是**按网络清单生成的排查顺序**，不是原理图级维修手册；具体引脚定义以器件手册为准
 - 网名为空的内部网络无法参与比对，会明确标为"未命名"，**不默认通过**
 - 旋转过的对称器件（电阻电容）引脚编号方向无法从数据区分，标记为待确认
 - **不做供电路径分析**：`locate` 用"断开重测"的实测证据分区，不推断电流走哪条路

@@ -65,6 +65,7 @@ class Fault:
     confidence: str
     evidence: list[str] = field(default_factory=list)
     suspects: list[str] = field(default_factory=list)
+    source: str | None = None
 
 
 @dataclass(slots=True)
@@ -213,7 +214,7 @@ def _source_side(
     left_nets: dict[str, list[tuple[str, str]]] | None,
     right_nets: dict[str, list[tuple[str, str]]] | None,
     connector: str,
-) -> tuple[str | None, str, bool]:
+) -> tuple[str | None, str, bool, str | None, str | None]:
     """看这条网络由哪块板产生：稳压器 > 外部电源输入。
 
     第三个返回值表示证据是否确定：
@@ -222,7 +223,7 @@ def _source_side(
     - 型号电压对不上（AMS1117-3.3 挂在 5V 上）→ 它是负载，不算源
     """
     if not net:
-        return None, "", False
+        return None, "", False, None, None
     vnet = voltage_of(net)
     for side, table, label in (("left", left_nets, "主板"), ("right", right_nets, "对板")):
         if not table:
@@ -236,7 +237,7 @@ def _source_side(
             if dv is not None and vnet is not None and abs(dv - vnet) > 0.2:
                 continue  # 挂在线上但输出的是别的电压，是负载不是源
             certain = dv is not None and vnet is not None and abs(dv - vnet) <= 0.2
-            return side, f"{label}上的 {designator}（{device}）输出这条网络", certain
+            return side, f"{label}上的 {designator}（{device}）输出这条网络", certain, designator, device
     for side, table, label in (("left", left_nets, "主板"), ("right", right_nets, "对板")):
         if not table:
             continue
@@ -244,8 +245,14 @@ def _source_side(
             if designator.upper() == connector.upper():
                 continue
             if _POWER_IN.search(device or ""):
-                return "external", f"{label}上的 {designator}（{device}）是这条网络的外部输入", False
-    return None, "", False
+                return (
+                    "external",
+                    f"{label}上的 {designator}（{device}）是这条网络的外部输入",
+                    False,
+                    designator,
+                    device,
+                )
+    return None, "", False, None, None
 
 
 def design_notes(report: MateReport) -> list[str]:
@@ -301,7 +308,15 @@ def diagnose(
 
     faults: dict[tuple[str, str, str], Fault] = {}
 
-    def add_fault(board: str, pins, net: str | None, kind: str, confidence: str, evidence: str) -> None:
+    def add_fault(
+        board: str,
+        pins,
+        net: str | None,
+        kind: str,
+        confidence: str,
+        evidence: str,
+        source: str | None = None,
+    ) -> None:
         pin_list = [pins] if isinstance(pins, str) else list(pins)
         key = (board, net or f"pin:{pin_list[0]}", kind)
         table = left_nets if board == left else right_nets
@@ -317,7 +332,7 @@ def diagnose(
                     break
         hit = faults.get(key)
         if hit is None:
-            faults[key] = Fault(board, pin_list, net, kind, confidence, [evidence], found)
+            faults[key] = Fault(board, pin_list, net, kind, confidence, [evidence], found, source)
         else:
             for p in pin_list:
                 if p not in hit.pins:
@@ -395,7 +410,12 @@ def diagnose(
             diag.next_probes.extend(missing)
             continue
 
-        src, why, certain = _source_side(net, left_nets, right_nets, report.connector)
+        src, why, certain, src_designator, src_device = _source_side(
+            net, left_nets, right_nets, report.connector
+        )
+        source_label = (
+            f"{src_designator}（{src_device}）" if src_designator else None
+        )
         if src == "external":
             diag.unresolved.append(
                 f"J1 第 {pin} 针（{net}）只有 {v:g} V，期望 {exp:g} V；{why}，"
@@ -406,7 +426,7 @@ def diagnose(
         if src == "left":
             if vl < exp * 0.5:
                 add_fault(left, pin, net, "NO_OUTPUT", "确定" if certain else "可能",
-                          f"接上时 {v:g} V；只给 {left} 上电 {vl:g} V（期望 {exp:g} V）；{why}")
+                          f"接上时 {v:g} V；只给 {left} 上电 {vl:g} V（期望 {exp:g} V）；{why}", source_label)
             elif vr > exp * 0.5:
                 add_fault(right, pin, net, "OVERLOAD", "可能",
                           f"接上时 {v:g} V；单独上电两侧都有电压（{left} {vl:g} V / {right} {vr:g} V），"
@@ -419,7 +439,7 @@ def diagnose(
         if src == "right":
             if vr < exp * 0.5:
                 add_fault(right, pin, net, "NO_OUTPUT", "确定" if certain else "可能",
-                          f"接上时 {v:g} V；只给 {right} 上电 {vr:g} V（期望 {exp:g} V）；{why}")
+                          f"接上时 {v:g} V；只给 {right} 上电 {vr:g} V（期望 {exp:g} V）；{why}", source_label)
             else:
                 add_fault(left, pin, net, "OVERLOAD", "可能",
                           f"接上时 {v:g} V；{right}单独上电 {vr:g} V 正常，接上{left}就掉压，"

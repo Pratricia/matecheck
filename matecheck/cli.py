@@ -165,6 +165,48 @@ def cmd_locate(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def cmd_fix(args: argparse.Namespace) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    from . import fix as fix_mod
+    from . import locate as locate_mod
+    from . import mate as mate_mod
+
+    left = project.load(Path(args.left))
+    right = project.load(Path(args.right))
+    report = mate_mod.mate(left, right, args.connector)
+    left_nets, right_nets = spec.net_index(left), spec.net_index(right)
+
+    if args.values:
+        text = Path(args.values).read_text(encoding="utf-8")
+        readings = locate_mod.parse_readings(text)
+        diag = locate_mod.diagnose(report, readings, left_nets, right_nets)
+    elif args.ask:
+        diag = locate_mod.interact(report, left_nets, right_nets)
+    else:
+        print("先跑 `matecheck locate --ask` 拿到读数，或提供 --values 读数文件")
+        return 2
+
+    plans = fix_mod.build_plans(diag, report, left_nets, right_nets)
+    if not plans:
+        print(locate_mod.render(diag, report.left, report.right, report.connector))
+        print()
+        print("没有需要修的故障。")
+        return 0
+
+    if args.ask:
+        result = fix_mod.walk(plans, report.connector)
+        return 0 if result == "已修复" else 1
+
+    out = fix_mod.render_plans(plans, report.left, report.right, report.connector)
+    if args.out:
+        Path(args.out).write_text(out, encoding="utf-8")
+        print(f"已写入 {args.out}（{len(plans)} 处）")
+    else:
+        print(out)
+    return 0
+
+
 def cmd_measure(args: argparse.Namespace) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -270,6 +312,15 @@ def main(argv: list[str] | None = None) -> int:
     p_locate.add_argument("--ask", action="store_true", help="一问一答：按提示逐项输入读数")
     p_locate.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_locate.set_defaults(func=cmd_locate)
+
+    p_fix = sub.add_parser("fix", help="分步修复：一步一步带着改，每步可验证")
+    p_fix.add_argument("left", help="主板工程目录")
+    p_fix.add_argument("right", help="对板工程目录")
+    p_fix.add_argument("--connector", "-c", help="连接器位号，如 J1")
+    p_fix.add_argument("--values", "-v", help="实测读数 CSV；不给就用 --ask 现场问")
+    p_fix.add_argument("--ask", action="store_true", help="边走边问：先测后修，每步回报读数")
+    p_fix.add_argument("--out", "-o", help="写入 Markdown 文件")
+    p_fix.set_defaults(func=cmd_fix)
 
     p_measure = sub.add_parser("measure", help="接插件在位测量表（每针期望值）")
     p_measure.add_argument("left")
