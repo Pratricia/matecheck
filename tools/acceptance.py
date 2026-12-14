@@ -1,0 +1,140 @@
+"""按最初设计逐项验收：在真实工程上跑全部功能，并校验输出自洽。
+
+对应 brief 的三层能力：
+  P0 spec    —— 接口规格书：每个连接器一节，行数等于针数
+  P1 mate    —— 对接检查：工程与自身对拍必须"通过"
+  P2 measure —— 在位测量表：行数等于该连接器的针数，每行都有期望值与测量方法
+外加 doctor 自检可用。
+
+用法：python tools/acceptance.py [--jobs=8]
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from matecheck import mate as mate_mod  # noqa: E402
+from matecheck import measure as measure_mod  # noqa: E402
+from matecheck.analyze import doctor  # noqa: E402
+from matecheck.project import load  # noqa: E402
+from matecheck.spec import build_specs, render_markdown  # noqa: E402
+
+CORPUS = ROOT / "corpus" / "oshwhub"
+
+
+def check(path: Path) -> dict:
+    row = {"name": path.name, "ok": True, "errors": [], "features": {}}
+    t0 = time.time()
+    try:
+        proj = load(path)
+        rep = doctor(proj)
+        specs, _ = build_specs(proj)
+    except Exception as exc:
+        row["ok"] = False
+        row["errors"].append(f"解析: {type(exc).__name__}: {exc}"[:140])
+        return row
+
+    row["features"]["doctor"] = rep.docs >= 0 and rep.components_with_designator >= 0
+
+    # P0 规格书
+    md = render_markdown(specs, [])
+    sections = sum(1 for line in md.splitlines() if line.startswith("## "))
+    table_rows = sum(1 for line in md.splitlines() if line.startswith("| ") and "---" not in line) - len(specs)
+    row["features"]["spec"] = sections == len(specs) and table_rows == sum(s.total for s in specs)
+
+    # P1 对接检查（自对拍）
+    if specs:
+        try:
+            report = mate_mod.mate_specs(specs, specs, specs[0].designator)
+            row["features"]["mate"] = report.verdict == "通过" and not report.findings
+        except Exception as exc:
+            row["features"]["mate"] = False
+            row["errors"].append(f"mate: {exc}"[:120])
+
+        # P2 在位测量表
+        try:
+            table = measure_mod.build_table(proj, proj, specs[0].designator)
+            rows_ok = len(table.rows) == specs[0].total
+            methods_ok = all(r.expected and r.method for r in table.rows)
+            row["features"]["measure"] = rows_ok and methods_ok
+        except Exception as exc:
+            row["features"]["measure"] = False
+            row["errors"].append(f"measure: {exc}"[:120])
+    else:
+        row["features"]["mate"] = None
+        row["features"]["measure"] = None
+
+    row["seconds"] = round(time.time() - t0, 2)
+    row["ok"] = all(v is not False for v in row["features"].values())
+    return row
+
+
+def main() -> int:
+    jobs = 8
+    for a in sys.argv[1:]:
+        if a.startswith("--jobs"):
+            jobs = int(a.split("=")[-1]) if "=" in a else jobs
+
+    dirs = [d for d in sorted(CORPUS.iterdir()) if d.is_dir()]
+    if jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            rows = list(pool.map(check, dirs))
+    else:
+        rows = [check(d) for d in dirs]
+
+    out = ROOT / "docs" / "ACCEPTANCE.md"
+    out.write_text(render(rows), encoding="utf-8")
+    (ROOT / "corpus" / "acceptance.json").write_text(
+        json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    bad = [r for r in rows if not r["ok"]]
+    print(f"工程 {len(rows)}，全部功能通过 {len(rows) - len(bad)}，失败 {len(bad)}")
+    for r in bad[:8]:
+        print(" ", r["name"][:46], r["errors"][:2])
+    return 0 if not bad else 1
+
+
+def render(rows: list[dict]) -> str:
+    total = len(rows)
+    names = ["doctor", "spec", "mate", "measure"]
+    lines = [
+        "# 功能验收（按最初设计逐项）",
+        "",
+        "对每个真实工程跑 `doctor / spec / mate / measure`，并校验输出自洽：",
+        "",
+        "- **spec**：每个连接器一节，表格行数 = 该工程连接器针数之和",
+        "- **mate**：工程与自身对拍必须判「通过」，且无任何 finding",
+        "- **measure**：测量表行数 = 该连接器针数，每行都有期望值与测量方法",
+        "",
+        f"工程数：**{total}**",
+        "",
+        "| 功能 | 适用工程 | 通过 | 失败 |",
+        "|---|---:|---:|---:|",
+    ]
+    for n in names:
+        applicable = [r for r in rows if r.get("features", {}).get(n) is not None]
+        passed = [r for r in applicable if r["features"][n] is True]
+        lines.append(f"| {n} | {len(applicable)} | **{len(passed)}** | {len(applicable) - len(passed)} |")
+
+    bad = [r for r in rows if not r["ok"]]
+    lines += ["", "## 失败明细", ""]
+    if bad:
+        lines += ["| 工程 | 失败功能 | 说明 |", "|---|---|---|"]
+        for r in bad[:40]:
+            failed = [k for k, v in r.get("features", {}).items() if v is False]
+            lines.append(f"| `{r['name']}` | {', '.join(failed)} | {'; '.join(r['errors'][:1])} |")
+    else:
+        lines.append("无。")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,57 @@
+"""MCP 服务功能测试：工具清单、三个工具的真实调用。"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from matecheck import mcp
+from matecheck.fixture import build_project
+
+
+def _init():
+    return mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+
+
+def test_initialize_and_tool_list() -> None:
+    init = _init()
+    assert init["result"]["serverInfo"]["name"] == "matecheck"
+    listed = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    names = [t["name"] for t in listed["result"]["tools"]]
+    assert names == ["matecheck_doctor", "matecheck_spec", "matecheck_mate"]
+
+
+def test_tools_call_doctor_spec_mate(tmp_path: Path) -> None:
+    left = build_project(
+        tmp_path / "L", "L", "J1",
+        [("1", "+5V", "A"), ("2", "GND", "B"), ("3", "UART1_TX", "C")],
+    )
+    right = build_project(
+        tmp_path / "R", "R", "J1",
+        [("1", "+3V3", "A"), ("2", "GND", "B"), ("3", "UART1_RX", "C")],
+    )
+
+    def call(name: str, args: dict) -> dict:
+        reply = mcp.handle(
+            {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": name, "arguments": args}}
+        )
+        return reply["result"]
+
+    doc = call("matecheck_doctor", {"path": str(left)})
+    payload = json.loads(doc["content"][0]["text"])
+    assert payload["components"] >= 1
+
+    spec = call("matecheck_spec", {"path": str(left), "connector": "J1"})
+    assert "J1" in spec["content"][0]["text"]
+
+    mate = call("matecheck_mate", {"left": str(left), "right": str(right), "connector": "J1"})
+    text = mate["content"][0]["text"]
+    assert "POWER_CONFLICT" in text
+    assert "不可直接对接" in text
+
+
+def test_unknown_tool_returns_error() -> None:
+    reply = mcp.handle(
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "nope", "arguments": {}}}
+    )
+    assert reply["result"]["isError"] is True
