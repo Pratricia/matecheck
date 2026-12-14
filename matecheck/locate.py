@@ -118,6 +118,8 @@ def parse_readings(text: str) -> list[Reading]:
             raise ValueError(f"第 {n} 行 condition 只能是 {' / '.join(CONDITIONS)}")
         if kind not in KINDS:
             raise ValueError(f"第 {n} 行 kind 只能是 {' / '.join(KINDS)}")
+        if pins in (("I",), ("i",)) and kind == "I":
+            pins = ()
         try:
             value = float(cols[3])
         except ValueError:
@@ -491,6 +493,16 @@ def _diagnose_bridges(diag, idx, report, left, right, add_fault) -> None:
             )
 
 
+def _fix_hint(kind: str) -> str:
+    return {
+        "SHORT": "断电，沿这条网络找最近的滤波电容/二极管/稳压器输出脚，逐个断开量对地电阻，阻值恢复的就是短路件",
+        "NO_OUTPUT": "查该稳压器的输入电压、使能脚是否拉高、反馈电阻是否虚焊；先确认输入有电，再看输出",
+        "OVERLOAD": "先断开对板，确认源侧能空载输出；再接上量总电流，电流异常的那一路就是负载问题",
+        "GROUND_OPEN": "查地针焊盘、过孔、共地螺丝；断电用通断档从该针追到板上的 GND 铜皮",
+        "BRIDGE": "清理两针之间的连锡；清理后断电复量，阻值应回到兆欧级",
+    }.get(kind, "按上面的依据人工确认")
+
+
 def render(diag: Diagnosis, left: str, right: str, connector: str) -> str:
     out = [f"# 故障分区：{left} ↔ {right}（{connector}）", ""]
     out.append(f"## 结论：{diag.verdict}")
@@ -507,6 +519,7 @@ def render(diag: Diagnosis, left: str, right: str, connector: str) -> str:
             out.append(f"### {i}. {f.board} · {_kind_label(f.kind)}")
             for e in f.evidence:
                 out.append(f"- {e}")
+            out.append(f"- 怎么修：{_fix_hint(f.kind)}")
 
     if diag.next_probes:
         out.append("")
@@ -562,9 +575,11 @@ def render_plan(report: MateReport, probes: list[Probe], design: list[str]) -> s
     out.append("")
     out.append("```csv")
     out.append("pins,condition,kind,value")
-    for p in probes[:3]:
-        pins = "+".join(p.pins) if p.pins else "I"
-        out.append(f"{pins},both,{p.kind},0.00")
+    for p in probes:
+        if not p.pins:
+            out.append("I,both,I,0.00")
+            continue
+        out.append(f"{'+'.join(p.pins)},both,{p.kind},0.00")
     out.append("```")
     if design:
         out.append("")
