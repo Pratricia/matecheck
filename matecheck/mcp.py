@@ -65,6 +65,32 @@ TOOLS = [
         },
     },
     {
+        "name": "matecheck_locate",
+        "description": "故障分区：按实测电压/电阻读数判断哪块板、哪一针出问题、共几处。不给读数时返回测点清单。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "left": {"type": "string"},
+                "right": {"type": "string"},
+                "connector": {"type": "string"},
+                "readings": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "pins": {"type": "array", "items": {"type": "string"}},
+                            "condition": {"type": "string", "enum": ["both", "left", "right"]},
+                            "kind": {"type": "string", "enum": ["V", "R", "I"]},
+                            "value": {"type": "number"},
+                        },
+                        "required": ["pins", "condition", "kind", "value"],
+                    },
+                },
+            },
+            "required": ["left", "right"],
+        },
+    },
+    {
         "name": "matecheck_guide",
         "description": "上手指引：这个工程该怎么查、怎么测，给出可直接照抄的命令。",
         "inputSchema": {
@@ -124,6 +150,32 @@ def call_tool(name: str, args: dict) -> dict:
             right = project.load(Path(args["right"]))
             table = measure_mod.build_table(left, right, args.get("connector"))
             return _text(measure_mod.render(table))
+        if name == "matecheck_locate":
+            from . import locate as locate_mod
+
+            left = project.load(Path(args["left"]))
+            right = project.load(Path(args["right"]))
+            report = mate_mod.mate(left, right, args.get("connector"))
+            raw = args.get("readings") or []
+            if not raw:
+                return _text(
+                    locate_mod.render_plan(
+                        report, locate_mod.plan(report), locate_mod.design_notes(report)
+                    )
+                )
+            readings = [
+                locate_mod.Reading(
+                    tuple(str(p) for p in r["pins"]),
+                    str(r["condition"]).lower(),
+                    str(r["kind"]).upper(),
+                    float(r["value"]),
+                )
+                for r in raw
+            ]
+            diag = locate_mod.diagnose(
+                report, readings, spec_mod.net_index(left), spec_mod.net_index(right)
+            )
+            return _text(locate_mod.render(diag, report.left, report.right, report.connector))
         if name == "matecheck_guide":
             from . import guide as guide_mod
 

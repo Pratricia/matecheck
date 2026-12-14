@@ -23,6 +23,7 @@ def test_initialize_and_tool_list() -> None:
         "matecheck_spec",
         "matecheck_mate",
         "matecheck_measure",
+        "matecheck_locate",
         "matecheck_guide",
     ]
 
@@ -63,6 +64,45 @@ def test_tools_call_doctor_spec_mate(tmp_path: Path) -> None:
 
     guide = call("matecheck_guide", {"path": str(left), "right": str(right), "connector": "J1"})
     assert "matecheck mate" in guide["content"][0]["text"]
+
+    plan = call("matecheck_locate", {"left": str(left), "right": str(right), "connector": "J1"})
+    assert "第一步" in plan["content"][0]["text"]
+
+    # 设计冲突的板对：只报设计层，不让人去测
+    conflict = call(
+        "matecheck_locate",
+        {
+            "left": str(left),
+            "right": str(right),
+            "connector": "J1",
+            "readings": [{"pins": ["1"], "condition": "both", "kind": "V", "value": 3.3}],
+        },
+    )
+    assert "POWER_CONFLICT" in conflict["content"][0]["text"]
+
+    # 设计一致的板对：读数能定位到具体哪块板
+    clean_l = build_project(
+        tmp_path / "CL", "CL", "J1", [("1", "+5V", "A"), ("2", "GND", "B")]
+    )
+    clean_r = build_project(
+        tmp_path / "CR", "CR", "J1", [("1", "+5V", "A"), ("2", "GND", "B")]
+    )
+    located = call(
+        "matecheck_locate",
+        {
+            "left": str(clean_l),
+            "right": str(clean_r),
+            "connector": "J1",
+            "readings": [
+                {"pins": ["1"], "condition": "both", "kind": "V", "value": 0.4},
+                {"pins": ["1", "2"], "condition": "left", "kind": "R", "value": 15000},
+                {"pins": ["1", "2"], "condition": "right", "kind": "R", "value": 0.2},
+            ],
+        },
+    )
+    text = located["content"][0]["text"]
+    assert "对地短路" in text
+    assert "CR" in text
 
 
 def test_unknown_tool_returns_error() -> None:

@@ -1,6 +1,6 @@
 # MateCheck · 板对板对接检查
 
-> 读嘉立创EDA专业版工程（`.eprj3`），导出**连接器接口规格书**，检查**两块板能不能直接插一起**。
+> 读嘉立创EDA专业版工程（`.eprj3`），导出**连接器接口规格书**，检查**两块板能不能直接插一起**，板子做回来出问题时**分区到哪块板、哪一针**。
 
 `#嘉立创EDA AI生态热身赛`
 
@@ -14,14 +14,32 @@
 
 而且现有 EDA 工具**全部是单工程视角**——打开一个工程只能看见自己，结构上看不见"两个工程之间"的关系。所以这类错误系统性失查。
 
+设计改对了，板子焊回来还可能不工作：连锡、稳压器没起振、地没接上。这时问题变成"**哪块板、哪一针**"。
+MateCheck 不让人自己分析：它给出测点，人照着量电压/电阻，把读数交回来，工具直接分区并给出依据。
+
 ## 能做什么
 
 | 层 | 能力 | 状态 |
 |---|---|---|
 | P0 | **接口规格书**：连接器逐针表（针号 / 网络 / 分类 / 引脚名），Markdown 输出 | ✅ |
 | P1 | **对接检查**：两块板逐针对拍，6 类判定 + 冲突清单 + 改针建议 | ✅ 核心规则 |
-| P2 | **在位测量表**：插着板子不拆，每一针该是多少伏、用什么表测 | ✅ |
-| P3 | **上手指引**：先做什么、命令是什么、看什么、怎么算过 | ✅ |
+| P2 | **故障分区**：给实测电压/电阻，判断**哪块板、哪一针、共几处**，并给出依据 | ✅ 核心闭环 |
+| P3 | **在位测量表**：插着板子不拆，每一针该是多少伏、用什么表测 | ✅ |
+| P4 | **上手指引**：先做什么、命令是什么、看什么、怎么算过 | ✅ |
+
+### 闭环怎么走
+
+```
+spec      这一针应该是什么
+  ↓
+mate      两块板的设计对不对（不用测就能判）
+  ↓
+measure   该测哪几针、期望多少
+  ↓
+locate    把实测值交回来 → 哪块板、哪一针、几处问题
+```
+
+人只负责照着测，判断由工具做。
 
 ### P1 的判定规则
 
@@ -74,6 +92,10 @@ matecheck mate path/to/project --boards "主板,底板" --connector J1 --out mat
 # 在位测量表（每针期望值 + 先测哪几针）
 matecheck measure path/to/main path/to/base --connector J1 --out measure.md
 
+# 故障分区：先给测点，再拿读数换结论
+matecheck locate path/to/main path/to/base --connector J1
+matecheck locate path/to/main path/to/base --connector J1 --values readings.csv --out locate.md
+
 # 模型解释（只解释引擎结论，禁止自算数字）
 matecheck explain path/to/main path/to/base -v deepseek --case bad_power -o records
 
@@ -87,7 +109,37 @@ matecheck mcp
 `mate` 默认输出**排查指引**：结论 → 第一步做什么（含"先断电"）→ 按顺序处理（每条带现状/后果/怎么改/怎么验）→ 处理完之后。
 要看原始冲突表加 `--table`。`measure` 会先给"建议先测哪几针"（只列电源与地），`spec` 会说明网络与引脚名谁优先。
 
-MCP 暴露五个只读工具：`matecheck_doctor` / `matecheck_spec` / `matecheck_mate` / `matecheck_measure` / `matecheck_guide`，与 CLI 共用同一套引擎。
+`locate` 的读数文件是 CSV，`pins` 写 `1` 或 `3+4`：
+
+```csv
+pins,condition,kind,value
+1,both,V,0.4
+2,both,V,0
+1+2,left,R,15000
+1+2,right,R,0.2
+```
+
+- `condition`：`both` 两块板接上 / `left` 只接主板 / `right` 只接对板（量电阻时一律断电）
+- `kind`：`V` 电压 / `R` 电阻 / `I` 总电流
+- 缺哪项，工具就让你补哪项，不会硬下结论
+
+仓库里有现成示例（底板 5V 对地短路）：
+
+```bash
+matecheck locate fixtures/good_main fixtures/good_base -c J1 --values fixtures/readings-short.csv
+```
+
+输出：
+
+```
+## 结论：定位到 1 处故障（good_base）
+1. **good_base** · 第 1 针（+5V） · 对地短路（确定）
+
+## 依据
+- 接上时 0.4 V（期望 5 V）；断电只接 good_base，该针对地 0.2 Ω（good_main 侧 15000 Ω）
+```
+
+MCP 暴露六个只读工具：`matecheck_doctor` / `matecheck_spec` / `matecheck_mate` / `matecheck_measure` / `matecheck_locate` / `matecheck_guide`，与 CLI 共用同一套引擎。
 
 退出码：`mate` 判"通过"返回 0，否则返回 1，可直接用于 CI 门禁。
 
@@ -193,14 +245,19 @@ python tools/corpus.py run   --out docs/STABILITY.md
 | 14 | 无错不误报 | 同上 | 76 个真实工程的真实针表自对拍，76/76 判「通过」 | ✅ |
 | 15 | 指导人怎么做 | `matecheck guide <主板> <对板>` | 按步骤给命令 + 看什么 + 怎么算过 | ✅ |
 | 16 | 每条结论带改法 | `tests/test_mate.py::test_every_finding_has_actionable_suggestion` | 现状/后果/怎么改/怎么验 四项齐全 | ✅ |
+| 17 | **故障分区：单处** | `matecheck locate <主板> <对板> -c J1 --values readings.csv` | 给出哪块板 + 哪一针 + 故障类型 + 读数依据 | ✅ |
+| 18 | **故障分区：多处** | 同上 | 两块板各有故障时，分别列出并计数（`tests/test_locate.py::test_two_faults_on_two_boards_are_counted`） | ✅ |
+| 19 | 证据不足不硬判 | 只给一针电压 | 结论为"需要补测"，并列出下一轮测点 | ✅ |
+| 20 | 设计层与实物层分开 | 设计冲突的板对 + 读数 | 先报设计问题，不让人去测 | ✅ |
 
 ## 现有限制
 
 - **支持同一接口上多处独立错位**（叠加 2–3 处不同规则已验证 57/57 全部报出）；不做**因果/级联分析**，比如"某针短路导致另一针电压异常"这类连带效应不推演
 - 只覆盖**电源/地/方向/差分/悬空/针数**六类，不做信号完整性
+- `locate` 能分区的是**电源/地/短路/连锡/无输出**；信号针的断路要靠固件或示波器，工具只给测量方案
 - 网名为空的内部网络无法参与比对，会明确标为"未命名"，**不默认通过**
 - 旋转过的对称器件（电阻电容）引脚编号方向无法从数据区分，标记为待确认
-- **不做供电路径分析**：期望值只由网络名推导，不能回答"故障在哪一块板"
+- **不做供电路径分析**：`locate` 用"断开重测"的实测证据分区，不推断电流走哪条路
 - **不定位到元件**
 
 ## 开发

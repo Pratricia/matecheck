@@ -124,6 +124,41 @@ def cmd_mate(args: argparse.Namespace) -> int:
     return 0 if report.verdict == "通过" else 1
 
 
+def cmd_locate(args: argparse.Namespace) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    from . import locate as locate_mod
+    from . import mate as mate_mod
+
+    left = project.load(Path(args.left))
+    right = project.load(Path(args.right))
+    report = mate_mod.mate(left, right, args.connector)
+
+    if args.values:
+        text = Path(args.values).read_text(encoding="utf-8")
+        readings = locate_mod.parse_readings(text)
+        diag = locate_mod.diagnose(
+            report,
+            readings,
+            spec.net_index(left),
+            spec.net_index(right),
+        )
+        out = locate_mod.render(diag, report.left, report.right, report.connector)
+        ok = not diag.next_probes
+    else:
+        out = locate_mod.render_plan(
+            report, locate_mod.plan(report), locate_mod.design_notes(report)
+        )
+        ok = True
+
+    if args.out:
+        Path(args.out).write_text(out, encoding="utf-8")
+        print(f"已写入 {args.out}")
+    else:
+        print(out)
+    return 0 if ok else 1
+
+
 def cmd_measure(args: argparse.Namespace) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -220,6 +255,14 @@ def main(argv: list[str] | None = None) -> int:
     p_guide.add_argument("--connector", "-c", help="连接器位号，如 J1")
     p_guide.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_guide.set_defaults(func=cmd_guide)
+
+    p_locate = sub.add_parser("locate", help="故障分区：给读数，判断哪块板、哪一针出问题")
+    p_locate.add_argument("left", help="主板工程目录")
+    p_locate.add_argument("right", help="对板工程目录")
+    p_locate.add_argument("--connector", "-c", help="连接器位号，如 J1")
+    p_locate.add_argument("--values", "-v", help="实测读数 CSV（pins,condition,kind,value）")
+    p_locate.add_argument("--out", "-o", help="写入 Markdown 文件")
+    p_locate.set_defaults(func=cmd_locate)
 
     p_measure = sub.add_parser("measure", help="接插件在位测量表（每针期望值）")
     p_measure.add_argument("left")

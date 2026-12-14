@@ -105,6 +105,34 @@ def build_specs(project: Project, sheet_paths: list[Path] | None = None) -> tupl
     return specs, issues
 
 
+def net_index(project: Project) -> dict[str, list[tuple[str, str]]]:
+    """网络名 → [(位号, 器件名)]，用于判断一条轨由哪块板产生。"""
+    from .analyze import build_components  # 局部导入避免环
+
+    paths = project.sheet_files()
+    parsed: list[Document] = []
+    for path in paths:
+        parsed.extend(parse_documents(path))
+    pages = [d for d in parsed if d.doc_type == "SCH_PAGE"]
+    symbol_by_uuid = {d.uuid: d for d in parsed if d.doc_type == "SYMBOL"}
+    device_names = {d.uuid: d.title for d in parsed if d.doc_type == "DEVICE" and d.title}
+    footprint_names = {d.uuid: d.title for d in parsed if d.doc_type == "FOOTPRINT" and d.title}
+    symbol_by_name = {d.title: d for d in parsed if d.doc_type == "SYMBOL" and d.title}
+
+    index: dict[str, list[tuple[str, str]]] = {}
+    for page in pages:
+        comps = build_components(page, device_names, footprint_names)
+        device_of = {c.element_id: c.device for c in comps}
+        pin_map, _ = resolve_pins(page, symbol_by_uuid, symbol_by_name, device_of)
+        for comp in comps:
+            if not comp.designator:
+                continue
+            for pin in pin_map.get(comp.element_id, []):
+                if pin.net:
+                    index.setdefault(pin.net, []).append((comp.designator, comp.device or ""))
+    return index
+
+
 def _pin_key(number: str) -> tuple[int, str]:
     try:
         return (int(number), "")

@@ -1,8 +1,8 @@
 # brief
 
-状态：**P0 完成，P1 核心规则完成，P2 计划中**
+状态：**P0 / P1 / P2 完成（P2 = 故障分区 locate，2026-12-14 补回）**
 赛道：工具生态
-日期：2026-12-13
+日期：2026-12-13（P2 更新 2026-12-14）
 
 ## 项目
 
@@ -14,7 +14,7 @@
 |---|---|---|---|
 | P0 | 接口规格书 | 单板 | `J1` 逐针表（针号 / 网络 / 方向 / 电压域），Markdown + CSV |
 | P1 | 对接检查 | 两块板 | 逐针对齐表 + `会烧 / 不通 / 通过` 判定 + 改针建议 |
-| P2 | 在位测量表：插着板子不拆，每针该是多少伏、用什么表测 | 两块板 + 一个观测值 | 逐针期望值表 |
+| P2 | 故障分区：给实测电压/电阻，判断哪块板、哪一针、几处问题 | 两块板 + 实测读数 | 故障板 + 针号 + 依据 + 还需测什么 |
 
 P2 只定位到板，不定位到元件——这条要写进 README，主动划界。
 
@@ -49,7 +49,7 @@ P2 只定位到板，不定位到元件——这条要写进 README，主动划�
 | 5 | 方向错 | `matecheck mate fixtures/bad_tx_tx` | 判 `DIRECTION`，建议交换针 |
 | 6 | 悬空针 | `matecheck mate fixtures/bad_open` | 判 `OPEN_PIN` |
 | 7 | 针数不符 | `matecheck mate fixtures/bad_pincount` | 判 `PIN_COUNT`，不被静默对齐 |
-| 8 | 分区 | `matecheck locate <A> <B> --net J1.1=0.4` | 输出"故障在底板"及依据 |
+| 8 | 分区 | `matecheck locate <A> <B> --connector J1 --values readings.csv` | 输出"故障在底板，第 1 针对地短路"及读数依据 |
 | 9 | 离线 | 无客户端、断网 `pytest -q` | 全绿 |
 | 10 | 多模型 | `matecheck explain --provider deepseek` / 另一家 | 同一断言通过，记录厂商与模型版本 |
 
