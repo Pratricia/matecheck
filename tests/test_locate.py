@@ -143,6 +143,29 @@ def test_regulator_voltage_parsing() -> None:
     assert L._regulator_voltage("SY7201ABC") is None
 
 
+def test_interact_asks_until_conclusion(tmp_path: Path) -> None:
+    """一问一答：工具要一项、人答一项，够了就给结论。"""
+    report = _report(tmp_path)
+    answers = iter(["0.4", "0", "3.3", "", "15000", "0.2"])
+    diag = L.interact(report, {}, {}, ask=lambda _prompt: next(answers), say=lambda *_a: None)
+    assert len(diag.faults) == 1
+    assert diag.faults[0].kind == "SHORT"
+    assert diag.faults[0].board == "底板"
+
+
+def test_probe_text_says_what_to_measure() -> None:
+    p = L.Probe(("1", "2"), "left", "R", "判断这边短不短", "远大于 10 Ω")
+    text = L.probe_text(p, "J1")
+    assert "只接主板" in text and "J1 第 1、2 针" in text and "电阻" in text
+
+
+def test_current_reading_is_echoed_not_judged(tmp_path: Path) -> None:
+    report = _report(tmp_path)
+    diag = L.diagnose(report, _readings("1,both,V,5\n2,both,V,0\nI,both,I,0.8\n"))
+    assert any("总电流实测 0.8 A" in n for n in diag.notes)
+    assert not diag.faults  # 没有额定值，不据此判故障
+
+
 def test_missing_readings_ask_instead_of_guessing(tmp_path: Path) -> None:
     report = _report(tmp_path)
     diag = L.diagnose(report, _readings("1,both,V,0.4\n"))

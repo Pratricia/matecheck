@@ -134,7 +134,13 @@ def cmd_locate(args: argparse.Namespace) -> int:
     right = project.load(Path(args.right))
     report = mate_mod.mate(left, right, args.connector)
 
-    if args.values:
+    if args.ask:
+        diag = locate_mod.interact(
+            report, spec.net_index(left), spec.net_index(right)
+        )
+        out = locate_mod.render(diag, report.left, report.right, report.connector)
+        ok = not diag.next_probes
+    elif args.values:
         text = Path(args.values).read_text(encoding="utf-8")
         readings = locate_mod.parse_readings(text)
         diag = locate_mod.diagnose(
@@ -261,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     p_locate.add_argument("right", help="对板工程目录")
     p_locate.add_argument("--connector", "-c", help="连接器位号，如 J1")
     p_locate.add_argument("--values", "-v", help="实测读数 CSV（pins,condition,kind,value）")
+    p_locate.add_argument("--ask", action="store_true", help="一问一答：按提示逐项输入读数")
     p_locate.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_locate.set_defaults(func=cmd_locate)
 

@@ -448,6 +448,12 @@ def diagnose(
 
     _diagnose_bridges(diag, idx, report, left, right, add_fault)
 
+    current = idx.get(((), "both", "I"))
+    if current is not None:
+        diag.notes.append(
+            f"总电流实测 {current:g} A。工具不预设额定电流；和同板空载值对比，明显偏大时优先处理短路项。"
+        )
+
     diag.faults = list(faults.values())
     return diag
 
@@ -541,6 +547,49 @@ def _fix_hint(kind: str) -> str:
     }.get(kind, "按上面的依据人工确认")
 
 
+def probe_text(probe: Probe, connector: str) -> str:
+    if not probe.pins:
+        return f"{connector} 总电流（A）"
+    target = f"{connector} 第 {'、'.join(probe.pins)} 针"
+    cond = {"both": "两块板接上", "left": "只接主板", "right": "只接对板"}[probe.condition]
+    unit = {"V": "电压（V）", "R": "电阻（Ω）", "I": "电流（A）"}[probe.kind]
+    return f"{cond}，{target} 的{unit}，期望 {probe.expected or '—'}"
+
+
+def interact(
+    report: MateReport,
+    left_nets: dict[str, list[tuple[str, str]]] | None = None,
+    right_nets: dict[str, list[tuple[str, str]]] | None = None,
+    ask=input,
+    say=print,
+) -> Diagnosis:
+    """一问一答：工具要哪一项，人测哪一项；测完就给结论，不够就继续要。"""
+    readings: list[Reading] = []
+    probes = plan(report)
+    diag = Diagnosis()
+    for _round in range(4):
+        added = 0
+        for p in probes:
+            raw = ask(probe_text(p, report.connector) + "：")
+            raw = (raw or "").strip()
+            if not raw:
+                continue
+            try:
+                value = float(raw)
+            except ValueError:
+                say("  不是数字，跳过这一项")
+                continue
+            readings.append(Reading(p.pins, p.condition, p.kind, value))
+            added += 1
+        diag = diagnose(report, readings, left_nets, right_nets)
+        if not diag.next_probes or added == 0:
+            return diag
+        say("")
+        say(f"还需要补测 {len(diag.next_probes)} 项：")
+        probes = diag.next_probes
+    return diag
+
+
 def render(diag: Diagnosis, left: str, right: str, connector: str) -> str:
     out = [f"# 故障分区：{left} ↔ {right}（{connector}）", ""]
     out.append(f"## 结论：{diag.verdict}")
@@ -586,6 +635,13 @@ def render(diag: Diagnosis, left: str, right: str, connector: str) -> str:
         out.append("")
         for d in diag.design:
             out.append(f"- {d}")
+
+    if diag.notes:
+        out.append("")
+        out.append("## 备注")
+        out.append("")
+        for n in diag.notes:
+            out.append(f"- {n}")
 
     out.append("")
     out.append("## 怎么测")

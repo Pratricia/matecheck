@@ -98,6 +98,9 @@ matecheck measure path/to/main path/to/base --connector J1 --out measure.md
 matecheck locate path/to/main path/to/base --connector J1
 matecheck locate path/to/main path/to/base --connector J1 --values readings.csv --out locate.md
 
+# 一问一答：工具问一项，人测一项
+matecheck locate path/to/main path/to/base --connector J1 --ask
+
 # 模型解释（只解释引擎结论，禁止自算数字）
 matecheck explain path/to/main path/to/base -v deepseek --case bad_power -o records
 
