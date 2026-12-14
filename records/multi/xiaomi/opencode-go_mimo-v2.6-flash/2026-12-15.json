@@ -1,0 +1,14 @@
+{
+  "vendor": "xiaomi",
+  "model": "opencode-go/mimo-v2.6-flash",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "multi",
+  "command": "matecheck explain --vendor xiaomi --case multi",
+  "prompt_sha256": "426ef2e8ff54d9219f45a0c040cdd118b02f9257ad8ca03b4026665331dc054a",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n- **针 1（BLOCK）**：5V 与 3.3V 直连，会反灌/烧器件。\n- **针 5、针 6（BLOCK）**：USB 差分极性对不上（DP↔DM 交叉），差分对接反或接错线。\n- **针 7（WARN）**：左侧接了 BEEP，另一侧悬空，该信号无法连通。\n\n综合 verdict：**不可直接对接**。存在 3 处 BLOCK 级冲突，直接连接有烧器件和功能失效风险。\n\n## 2) 为什么\n\n- **针 1**：左侧网络为 `+5V`，右侧为 `+3V3`，两电压域不同且直连，高电压侧会向低压侧反灌电流（规则 `POWER_CONFLICT`）。\n- **针 5、针 6**：左侧是 `USB_DP`/`USB_DM`，右侧是 `USB_DM`/`USB_DP`，即差分对两极在对接处整体互换，极性相反（规则 `DIFF_POLARITY`）。\n- **针 7**：左侧 `BEEP`，右侧为 `null`（悬空），信号无对应连接点（规则 `OPEN_PIN`）。\n- 无冲突的针：针 2（GND）、针 3（UART1_TX）、针 4（UART1_RX）、针 8（GND）。\n\n## 3) 怎么改\n\n- **针 1**：断开或改接，两侧电压域必须独立（来自 `POWER_CONFLICT` 的建议）。\n- **针 5、针 6**：换成该差分对的另一针（D+↔D- / P↔N），两侧成对交换。\n- **针 7**：确认是否漏接，或在对侧补上对应网络。\n- 改完后重新比对，确认无 BLOCK 级冲突再对接。\n\n> 依据：facts JSON 中的 findings，共比对 8 针，3 BLOCK + 1 WARN。除上述网络名外未引入任何其他数值或型号；若需更具体的改接方案（如具体换到哪一针），**信息不足，需人工确认**。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

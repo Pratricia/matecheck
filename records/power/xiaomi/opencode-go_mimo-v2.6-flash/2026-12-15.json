@@ -1,0 +1,14 @@
+{
+  "vendor": "xiaomi",
+  "model": "opencode-go/mimo-v2.6-flash",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "power",
+  "command": "matecheck explain --vendor xiaomi --case power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n- **针 1（BLOCK 级冲突）**：左侧 `bad_power_main` 的 **+5V** 与右侧 `bad_power_base` 的 **+3V3** 在连接器 **J1** 上直接相连，会出现**反灌电流，可能烧毁器件**。\n- 针 2～4 无冲突：GND 对 GND 正常；UART1_TX↔UART1_RX、UART1_RX↔UART1_TX 为交叉对接，方向正确。\n- 综合结论：该接口**不可直接对接**，强行连接的主要风险集中在针 1 的电源冲突。\n\n## 2) 为什么\n\n- 事实中该冲突命中规则 `POWER_CONFLICT`，严重度 `BLOCK`：**两个不同电压域（5V 与 3.3V）被短接**，高电压侧会向低电压侧倒灌电流，超出器件耐压即损坏。\n- 其余 3 个针脚（共比对 4 针）未标记冲突：地网络一致，UART 收发交叉匹配，因此问题**仅在电源针**。\n\n## 3) 怎么改\n\n- 依据事实中的建议：**断开或改接针 1，两侧电压域必须独立**（即 +5V 与 +3V3 不得直连）。\n- 针 2、3、4 无需改动。\n- 具体采用断开、分压、电平转换还是独立供电方案——**信息不足，需人工确认**。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

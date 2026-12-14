@@ -1,0 +1,14 @@
+{
+  "vendor": "anthropic",
+  "model": "opencode-go/claude-haiku-5-5",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "multi",
+  "command": "matecheck explain --vendor anthropic --case multi",
+  "prompt_sha256": "426ef2e8ff54d9219f45a0c040cdd118b02f9257ad8ca03b4026665331dc054a",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "**1) 会怎样**\n\n- **针 1（电源冲突，BLOCK）**：左侧 +5V 与右侧 +3V3 直连，会反灌并可能烧坏器件。这一项直接导致结论\"不可直接对接\"。\n- **针 5、6（差分极性，BLOCK）**：左侧 USB_DP/USB_DM 与右侧 USB_DM/USB_DP 对接反了，USB 差分对的通信无法正常建立。\n- **针 7（悬空，WARN）**：左侧接了 BEEP，右侧无对应网络，BEEP 信号无法到达对侧。\n- 针 2、3、4、8（GND、UART1_TX、UART1_RX）的两侧网络一致，无冲突。\n\n**2) 为什么**\n\n- 针 1 的两侧网络分别是 +5V 和 +3V3，属于两个不同电压域直接相连，规则 POWER_CONFLICT 判定为 BLOCK。\n- 针 5、6 的两侧网络互为对方的差分信号，规则 DIFF_POLARITY 判定为 BLOCK。\n- 针 7 的右侧网络为空，规则 OPEN_PIN 判定为 WARN。它可能是漏接，事实中无法判断是否为有意不接。\n- 事实中未提供器件型号、对侧 BEEP 应接的网络名，以及是哪些器件会被烧坏，因此无法进一步确认这些细节：信息不足，需人工确认。\n\n**3) 怎么改**\n\n- **针 1**：断开 +5V 与 +3V3 的直连，或改接，确保两侧电压域相互独立。\n- **针 5、6**：按规则给出的建议，在该差分对的另一针上交换，两侧成对交换 D+/D- 的分配，使 USB_DP 与 USB_DP、USB_DM 与 USB_DM 对应。\n- **针 7**：先确认 BEEP 是否漏接。若确实需要连接，需在右侧补上对应网络；右侧应使用的网络名信息不足，需人工确认。\n- 修改后重新执行一次对接比对，确认 BLOCK 与 WARN 项全部消除。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

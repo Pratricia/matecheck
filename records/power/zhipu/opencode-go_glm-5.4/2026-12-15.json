@@ -1,0 +1,14 @@
+{
+  "vendor": "zhipu",
+  "model": "opencode-go/glm-5.4",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "power",
+  "command": "matecheck explain --vendor zhipu --case power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "**结论：不可直接对接。** bad_power_main 与 bad_power_base 通过 J1 对接，共比对 4 针，其中针 1 存在 1 处 BLOCK 级冲突。\n\n## 1) 会怎样\n\n| 针号 | 左侧网络 | 右侧网络 | 是否冲突 |\n|---|---|---|---|\n| 1 | +5V | +3V3 | 冲突（BLOCK） |\n| 2 | GND | GND | 无冲突 |\n| 3 | UART1_TX | UART1_RX | 无冲突 |\n| 4 | UART1_RX | UART1_TX | 无冲突 |\n\n- 如果直接对接，针 1 会把 +5V 与 +3V3 直连，造成反灌或烧毁器件。\n- 其余三针按事实判定无冲突，其中针 3、4 是 TX 与 RX 交叉对接。\n\n## 2) 为什么\n\n- 针 1 触发了 POWER_CONFLICT 规则：两侧是不同的电源网络，却经同一根针直接相连，两侧电压域没有保持独立，所以被定为 BLOCK 级。\n- 针 2 两侧都是 GND，针 3、4 是收发交叉对应，均未触发规则。\n\n## 3) 怎么改\n\n- 按事实给出的建议：断开针 1，或把它改接，使两侧电压域相互独立。\n- 针 2、3、4 目前无冲突，修改时保持不动。\n\n以下两点信息不足，需人工确认：\n- **针 1 断开或改接后的供电方式**：事实里没有给出针 1 应改接到哪个网络，也没有说明两侧各自由谁供电。\n- **针 3、4 的信号匹配情况**：事实只判定它们“无冲突”，没有给出这两个信号在两侧是否匹配的检查结果。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

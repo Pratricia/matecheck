@@ -1,0 +1,14 @@
+{
+  "vendor": "moonshot",
+  "model": "opencode-go/kimi-k3",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "power",
+  "command": "matecheck explain --vendor moonshot --case power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1) 会怎样\nJ1 **不可直接对接**。直接连接会使针 1 的 **+5V** 与 **+3V3** 直连，可能造成反灌并烧毁器件。\n\n### 2) 为什么\n针 1 触发 **POWER_CONFLICT**，严重等级为 **BLOCK**。其余针脚中，针 2 的 GND 一致，针 3、针 4 的 UART1_TX/UART1_RX 交叉对应，均未标记冲突；但针 1 的电源冲突已足以阻止直接对接。\n\n### 3) 怎么改\n**断开或改接 J1 针 1，确保两侧电压域独立**，不得将 +5V 与 +3V3 直接相连。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

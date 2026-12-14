@@ -1,0 +1,14 @@
+{
+  "vendor": "meituan",
+  "model": "opencode-go/longcat-2.5",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "pass",
+  "command": "matecheck explain --vendor meituan --case pass",
+  "prompt_sha256": "8391c65b8d6e76eeb4d8a134cb6c8fbf803e8473738c0cc414a3426f62213e4b",
+  "verdict": "通过",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n依据所给 JSON，连接器 J1 左侧为 good_main、右侧为 good_base，共比对 4 个引脚，`verdict` 为「通过」，`findings` 为空：\n\n- Pin 1：`+5V` 对 `+5V`，`conflict=false`\n- Pin 2：`GND` 对 `GND`，`conflict=false`\n- Pin 3：`UART1_TX` 对 `UART1_RX`，`conflict=false`\n- Pin 4：`UART1_RX` 对 `UART1_TX`，`conflict=false`\n\n即：电源与地同名相连，收发为 TX/RX 交叉对接，按给定事实没有引脚冲突。\n\n## 2) 为什么\n\n- JSON 中 4 个引脚的 `conflict` 均为 `false`，且 `findings` 为空，`verdict` 为「通过」，因此结论是「通过」。\n- Pin 3/Pin 4 是 `UART1_TX` 与 `UART1_RX` 交叉，属于 UART 收发对应关系，不是同名网络被错误直连；故这两脚同样标记为 `conflict=false`。\n- 该结果只覆盖「网络名是否一致/交叉是否正确」这一层比对，不代表电气层面已确认无误。\n\n## 3) 怎么改\n\n按现有事实：无需修改。\n\n以下方面 JSON 未提供，属信息不足，需人工确认后才能进一步判断：\n\n- `+5V`/`GND` 的电流承载、驱动能力与压降裕量；\n- UART 两侧电平标准是否匹配（JSON 未给出任何电平参数）；\n- 连接器 J1 的型号、额定值与引脚机械定义以外的电气规格；\n- 是否存在 ESD/保护、走线长度与信号完整性相关信息。\n\n在这些事实补齐前，只能确认「网络名比对通过」，不能据此判定电气设计可量产。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

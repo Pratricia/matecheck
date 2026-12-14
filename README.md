@@ -302,7 +302,7 @@ python tools/blind.py --trials=6 --seed=11 --kind=NO_OUTPUT --suffix=nooutput
 | 8 | 针数不符 | 见 `tests/test_mate.py::test_pin_count_mismatch` | 判 `PIN_COUNT`，不静默对齐 | ✅ |
 | 9 | 离线可跑 | `pytest -q` | 全绿，不需要客户端、不需要联网 | ✅ |
 | 10 | 在位测量表 | `matecheck measure <主板> <对板> -c J1` | 每针期望值 + 测量方法 + 先测哪几针 | ✅ |
-| 11 | 多模型 | `matecheck matrix ... --vendors <厂商>` | 10 家厂商各跑一遍，记录在 `records/`，汇总在 `docs/MODEL-MATRIX.md` | ✅ 10/10 通过 |
+| 11 | 多模型 | `python tools/model_matrix.py` | 3 个样例（通过/单故障/多故障）× 10 家，记录在 `records/<样例>/`，汇总在 `docs/MODEL-MATRIX.md` | ✅ 30/30 通过 |
 | 12 | 单处错误模拟 | `python tools/rule_matrix.py` | 六类规则逐条注入，全部检出（284/284），见 `docs/RULES.md` | ✅ |
 | 13 | **多处错误模拟** | 同上 | 同一接口叠加 2–3 处不同规则的错位，57/57 全部检出 | ✅ |
 | 14 | 无错不误报 | 同上 | 76 个真实工程的真实针表自对拍，76/76 判「通过」 | ✅ |

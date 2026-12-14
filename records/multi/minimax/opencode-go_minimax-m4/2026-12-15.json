@@ -1,0 +1,14 @@
+{
+  "vendor": "minimax",
+  "model": "opencode-go/minimax-m4",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "multi",
+  "command": "matecheck explain --vendor minimax --case multi",
+  "prompt_sha256": "426ef2e8ff54d9219f45a0c040cdd118b02f9257ad8ca03b4026665331dc054a",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n- **J1 整体判定：不可直接对接**（multi_main ↔ multi_base，共比对 8 针）。\n- **针 1（BLOCK）**：+5V 与 +3V3 直连，会反灌/烧器件。\n- **针 5、针 6（BLOCK）**：USB_DP 与 USB_DM 在两侧互相接反，差分对接反或接错线。\n- **针 7（WARN）**：左侧接 BEEP，右侧悬空。\n- **未报冲突的针**：针 2、针 8 两侧均为 GND；针 3 两侧均为 UART1_TX，针 4 两侧均为 UART1_RX——事实中未标记冲突。\n\n## 2) 为什么\n\n| 针 | 规则 | 严重度 | 依据 |\n|---|---|---|---|\n| 1 | POWER_CONFLICT | BLOCK | left `+5V` 对 right `+3V3`，两侧电压域不同 |\n| 5 | DIFF_POLARITY | BLOCK | left `USB_DP` 对 right `USB_DM` |\n| 6 | DIFF_POLARITY | BLOCK | left `USB_DM` 对 right `USB_DP` |\n| 7 | OPEN_PIN | WARN | left `BEEP`，right 为空（悬空） |\n\n- 3 条 BLOCK 级问题集中在针 1、5、6，属于事实中判定\"不可直接对接\"的依据。\n- 针 7 为 WARN 级，事实只说明右侧悬空，**是否属于漏接，信息不足，需人工确认**。\n- 针 3、针 4 两侧网络名相同且未标记冲突，但事实未说明这两条线在对接后是否可正常通信，**信息不足，需人工确认**。\n\n## 3) 怎么改\n\n- **针 1**：断开或改接，两侧电压域必须独立。\n- **针 5、针 6**：换成该差分对的另一针（D+↔D- / P↔N），两侧成对交换。\n- **针 7**：确认是否漏接，或在对侧补上对应网络。\n- 改完后对 J1 重新做一次逐针比对，确认 8 针都不再有 conflict。\n- 针 3、针 4 的接法是否需要调整、针 7 是否确需补线，**信息不足，需人工确认**。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

@@ -1,0 +1,14 @@
+{
+  "vendor": "moonshot",
+  "model": "opencode-go/kimi-k3",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "multi",
+  "command": "matecheck explain --vendor moonshot --case multi",
+  "prompt_sha256": "426ef2e8ff54d9219f45a0c040cdd118b02f9257ad8ca03b4026665331dc054a",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1) 会怎样\nJ1 两侧的 `multi_main` 与 `multi_base` **不可直接对接**。直接连接时，针 1 的 `+5V` 与 `+3V3` 直连，会反灌或烧坏器件；针 5、针 6 的 USB 差分对极性不符；针 7 左侧的 `BEEP` 在对侧悬空。\n\n### 2) 为什么\n- **针 1（BLOCK）**：左侧为 `+5V`，右侧为 `+3V3`，存在电源冲突。\n- **针 5、针 6（BLOCK）**：针 5 为 `USB_DP` 对 `USB_DM`，针 6 为 `USB_DM` 对 `USB_DP`，差分对接反或接错线。\n- **针 7（WARN）**：左侧接 `BEEP`，右侧无对应网络，存在漏接可能。\n- 针 2、针 8 两侧均为 `GND`；针 3、针 4 的 UART 网络名一致，事实中未标记冲突。\n\n### 3) 怎么改\n- **针 1**：断开或改接，确保两侧电压域独立，禁止 `+5V` 与 `+3V3` 直连。\n- **针 5、针 6**：成对修正差分线，按 `D+↔D- / P↔N` 交换，使 `USB_DP` 对应 `USB_DP`、`USB_DM` 对应 `USB_DM`。\n- **针 7**：确认是否漏接；如该功能需要连接，在对侧补上对应的 `BEEP` 网络。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

@@ -1,0 +1,14 @@
+{
+  "vendor": "minimax",
+  "model": "opencode-go/minimax-m4",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "power",
+  "command": "matecheck explain --vendor minimax --case power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n- **整体结论**：`bad_power_main` 与 `bad_power_base` 通过 `J1` **不可直接对接**。\n- **针 1**：左侧 `+5V` 与右侧 `+3V3` 直连，会发生反灌，可能烧毁器件（严重级别 `BLOCK`）。\n- **针 2、3、4**：事实中未标记冲突。\n  - 针 2：`GND` ↔ `GND`\n  - 针 3：`UART1_TX` ↔ `UART1_RX`\n  - 针 4：`UART1_RX` ↔ `UART1_TX`\n- **未覆盖的部分**：事实只比较了 4 个针脚，`J1` 是否还有第 5 个及之后的针脚未给出；两侧电源各自的来源也未给出。**信息不足，需人工确认。**\n\n## 2) 为什么\n\n- 唯一的 finding 是针 1，规则为 `POWER_CONFLICT`，严重级别 `BLOCK`，说明为“针 1：5V 与 3.3V 直连，会反灌/烧器件”。\n- 正是因为存在这条 `BLOCK` 级发现，verdict 被判为“不可直接对接”。\n- 针 2、3、4 的 `conflict` 均为 `false`，所以没有产生 finding；`findings` 中也确实只有针 1 一条。\n\n## 3) 怎么改\n\n- 按事实中的 suggestion 处理针 1：**断开或改接，两侧电压域必须独立**，即不能让 `+5V` 与 `+3V3` 在针 1 上直接连通。\n- “断开或改接”的具体做法（是去掉该针脚的连接、还是改接到别处）事实未给出，**信息不足，需人工确认**。\n- `UART1_TX`、`UART1_RX` 所在两侧的电压域是否一致，事实未给出，**信息不足，需人工确认**。\n- 改完后需要重新对 `J1` 的 4 个针脚做一次同样的比对，确认不再有 `conflict: true` 的针脚，再判断能否对接。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

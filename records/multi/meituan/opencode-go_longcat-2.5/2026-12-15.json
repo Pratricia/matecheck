@@ -1,0 +1,14 @@
+{
+  "vendor": "meituan",
+  "model": "opencode-go/longcat-2.5",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "multi",
+  "command": "matecheck explain --vendor meituan --case multi",
+  "prompt_sha256": "426ef2e8ff54d9219f45a0c040cdd118b02f9257ad8ca03b4026665331dc054a",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n- 结论：J1 **不可直接对接**。8 针中 4 针冲突（针 1、5、6、7），其中针 1/5/6 为 BLOCK，针 7 为 WARN；针 2/3/4/8 网络名一致、未标冲突。\n- 针 1：`+5V` 与 `+3V3` 直连 → 5V 灌入 3V3 网络，可能反灌、烧器件，3V3 侧过压。\n- 针 5/6：USB 差分对极性接反（`USB_DP`↔`USB_DM`、`USB_DM`↔`USB_DP`）→ 差分 P/N 错位，USB 无法正常通信。\n- 针 7：左侧 `BEEP`、右侧悬空 → 该信号在右侧无连接，功能不完整。\n- 针 2/8 均为 `GND`；针 3/4 均为 `UART1_TX`/`UART1_RX`，按事实未标冲突。\n\n## 2) 为什么\n\n- 针 1：两侧电压域不同（`+5V` vs `+3V3`），存在电位差，直连形成电流路径，故判 `POWER_CONFLICT`。\n- 针 5/6：差分对接要求同极性（P↔P、N↔N），实际接成 `USB_DP` 对 `USB_DM`、`USB_DM` 对 `USB_DP`，成对反了，故判 `DIFF_POLARITY`。\n- 针 7：一侧有网络、另一侧为 `null`，属开路/漏接，故判 `OPEN_PIN`。\n- 针 3/4：事实仅按网络名是否一致判定，同名即不标冲突；其收发方向是否匹配不在本事实范围内，需人工确认。\n\n## 3) 怎么改\n\n- 针 1：断开或改接，两侧电压域必须独立。\n- 针 5/6：两侧成对交换，使 `USB_DP` 对 `USB_DP`、`USB_DM` 对 `USB_DM`。\n- 针 7：确认是否漏接，或在对侧补上对应网络。\n- 针 2/8：保持 `GND` 不变；针 3/4 按事实一致，如需确认收发方向匹配，信息不足，需人工确认。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

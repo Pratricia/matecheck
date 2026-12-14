@@ -1,0 +1,14 @@
+{
+  "vendor": "zhipu",
+  "model": "opencode-go/glm-5.4",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "multi",
+  "command": "matecheck explain --vendor zhipu --case multi",
+  "prompt_sha256": "426ef2e8ff54d9219f45a0c040cdd118b02f9257ad8ca03b4026665331dc054a",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "**评审结论：连接器 J1（multi_main ↔ multi_base）不可直接对接。** 共对比 8 个针脚：4 个无冲突（针 2、3、4、8），4 个有问题（针 1、5、6、7），其中 3 个 BLOCK、1 个 WARN。\n\n## 1) 会怎样\n\n| 针 | 左侧网络 | 右侧网络 | 级别 | 后果 |\n|---|---|---|---|---|\n| 1 | +5V | +3V3 | BLOCK | 5V 与 3.3V 直连，会反灌/烧器件 |\n| 5 | USB_DP | USB_DM | BLOCK | 差分对极性对不上，接反或接错线 |\n| 6 | USB_DM | USB_DP | BLOCK | 差分对极性对不上，接反或接错线 |\n| 7 | BEEP | 悬空（null） | WARN | 左侧接了 BEEP，另一侧悬空 |\n\n针 2、8（GND 对 GND）、针 3（UART1_TX 对 UART1_TX）、针 4（UART1_RX 对 UART1_RX）两侧一致，没有问题。\n\n## 2) 为什么\n\n- **针 1（POWER_CONFLICT）**：两侧属于不同的电压域，左侧是 +5V，右侧是 +3V3，直接相连就违反了电源冲突规则。\n- **针 5、6（DIFF_POLARITY）**：USB 差分对的正负极在两侧交叉了。左侧的 USB_DP（针 5）在右侧对应 USB_DM，左侧的 USB_DM（针 6）在右侧对应 USB_DP。\n- **针 7（OPEN_PIN）**：右侧没有对应的网络，BEEP 只连了左侧。这项是告警，不是阻断。\n\n## 3) 怎么改\n\n- **针 1**：断开或改接，两侧电压域必须独立。至于具体是断开还是改接、改接到哪个网络，事实里没有给出，信息不足，需人工确认。\n- **针 5、6**：两侧成对交换，把 D+/D-（P/N）对调，让 USB_DP 对 USB_DP、USB_DM 对 USB_DM。两针必须一起改。\n- **针 7**：先确认是否漏接；如果需要这个信号，就在对侧补上 BEEP 对应的网络。是否需要，事实里没有给出，信息不足，需人工确认。\n\n针 1、5、6 这三项 BLOCK 处理完之前，J1 不能对接。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

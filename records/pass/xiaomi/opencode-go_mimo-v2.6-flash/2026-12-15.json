@@ -1,0 +1,14 @@
+{
+  "vendor": "xiaomi",
+  "model": "opencode-go/mimo-v2.6-flash",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "pass",
+  "command": "matecheck explain --vendor xiaomi --case pass",
+  "prompt_sha256": "8391c65b8d6e76eeb4d8a134cb6c8fbf803e8473738c0cc414a3426f62213e4b",
+  "verdict": "通过",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "# 硬件评审结论（J1 连接器）\n\n**总体判定：通过**（`left: good_main` ↔ `right: good_base`，共比较 4 个引脚，`findings` 为空）\n\n## 1) 会怎样\n\n连接可以正常工作，未发现需要处理的问题：\n\n- 两侧网络一一对应，4 个引脚均无冲突（`conflict: false`）。\n- 供电与地正确对接，串口信号为正常交叉连接，符合直连通信预期。\n\n## 2) 为什么\n\n- **Pin 1**：`+5V` ↔ `+5V`，电源同名对接，极性一致。\n- **Pin 2**：`GND` ↔ `GND`，地同名对接，参考电位一致。\n- **Pin 3**：`UART1_TX` ↔ `UART1_RX`，发送对接收，属于串口直连的正常交叉。\n- **Pin 4**：`UART1_RX` ↔ `UART1_TX`，接收对发送，与 Pin 3 成对交叉，方向匹配。\n- 全部引脚 `conflict: false`，`findings` 为空，故评审判定为“通过”。\n\n## 3) 怎么改\n\n无需修改。按现有连接保留即可；本次比对仅覆盖 4 个引脚，若 J1 实际引脚数多于 4，超出部分未在本次比对范围内。\n\n> 说明：以上仅依据所给 JSON 事实，未引入任何事实之外的数值、器件型号或网络名。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

@@ -1,0 +1,14 @@
+{
+  "vendor": "anthropic",
+  "model": "opencode-go/claude-haiku-5-5",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "power",
+  "command": "matecheck explain --vendor anthropic --case power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "**1) 会怎样**\n\n连接器 J1 的针 1 把 `bad_power_main` 侧的 **+5V** 和 `bad_power_base` 侧的 **+3V3** 直接连在一起。规则结论是\"不可直接对接\"，严重级别为 BLOCK。事实中的描述是：会反灌或烧坏器件。\n\n**2) 为什么**\n\n- 针 1 触发规则 `POWER_CONFLICT`，两侧是不同的电压域（5V 与 3.3V）直连。\n- 针 2（GND 对 GND）无冲突。\n- 针 3 和针 4 是 UART1_TX 与 UART1_RX 交叉对接，事实中 `conflict` 为 false，未被判为冲突。\n- 本次只比较了 4 针。J1 的其他针脚、各网络的实际驱动能力和器件耐压，事实中均未提供，无法评估。\n\n**3) 怎么改**\n\n- 断开针 1 的直连，或改接，使两侧电压域各自独立。\n- 对接前，先确认两侧各自的电压域，并在改接后重新做一次检查。\n- UART 交叉是否符合设计意图，事实中无法判断，**信息不足，需人工确认**。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

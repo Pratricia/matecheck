@@ -1,0 +1,14 @@
+{
+  "vendor": "openai",
+  "model": "opencode-go/gpt-6-luna",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "multi",
+  "command": "matecheck explain --vendor openai --case multi",
+  "prompt_sha256": "426ef2e8ff54d9219f45a0c040cdd118b02f9257ad8ca03b4026665331dc054a",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1) 会怎样\nJ1 的 `multi_main` 与 `multi_base` **不可直接对接**。针 1 存在电源冲突，针 5、6 存在 USB 极性不匹配，针 7 左侧的 `BEEP` 在另一侧悬空。\n\n### 2) 为什么\n- 针 1：`+5V` 对 `+3V3`，事实指出直连会有反灌或烧器件的风险。\n- 针 5：`USB_DP` 对 `USB_DM`；针 6：`USB_DM` 对 `USB_DP`。\n- 针 7：左侧接 `BEEP`，右侧未连接。\n\n### 3) 怎么改\n- 针 1：断开或改接，保持两侧电压域独立。\n- 针 5、6：将差分对两侧成对交换，使极性对应。\n- 针 7：确认是否漏接；如需连接，在对侧补上对应网络。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

@@ -1,0 +1,14 @@
+{
+  "vendor": "google",
+  "model": "opencode-go/gemini-4-argon",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "multi",
+  "command": "matecheck explain --vendor google --case multi",
+  "prompt_sha256": "426ef2e8ff54d9219f45a0c040cdd118b02f9257ad8ca03b4026665331dc054a",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1) 会怎样\n`multi_main` 与 `multi_base` 在连接器 `J1` 处**不可直接对接**：\n- **针 1**：会反灌/烧器件（严重等级：BLOCK）。\n- **针 5、针 6**：极性对不上，差分对接反或接错线（严重等级：BLOCK）。\n- **针 7**：`multi_main` 侧的 `BEEP` 信号在 `multi_base` 侧处于悬空状态（严重等级：WARN）。\n- （其余针脚：针 2 与针 8 为 `GND` 对 `GND`、针 3 为 `UART1_TX` 对 `UART1_TX`、针 4 为 `UART1_RX` 对 `UART1_RX`，均无冲突 report。）\n\n### 2) 为什么\n在比对的 8 个引脚中，有 4 个引脚存在冲突：\n- **针 1（POWER_CONFLICT）**：左侧 `multi_main` 的 `+5V` 与右侧 `multi_base` 的 `+3V3`（5V 与 3.3V）直接相连。\n- **针 5（DIFF_POLARITY）**：左侧 `multi_main` 为 `USB_DP`，右侧 `multi_base` 为 `USB_DM`，差分对极性不匹配。\n- **针 6（DIFF_POLARITY）**：左侧 `multi_main` 为 `USB_DM`，右侧 `multi_base` 为 `USB_DP`，差分对极性不匹配。\n- **针 7（OPEN_PIN）**：左侧 `multi_main` 接了 `BEEP` 网络，而右侧 `multi_base` 为空（`null`，悬空）。\n\n### 3) 怎么改\n- **针 1**：断开或改接，两侧电压域（`+5V` 与 `+3V3`）必须独立。\n- **针 5 与针 6**：换成该差分对的另一针（D+↔D- / P↔N），将两侧的 `USB_DP` 与 `USB_DM` 成对交换，使同名极性相接。\n- **针 7**：确认是否漏接，或在 `multi_base` 对侧补上 `BEEP` 对应的网络。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

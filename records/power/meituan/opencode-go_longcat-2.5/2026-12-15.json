@@ -1,0 +1,14 @@
+{
+  "vendor": "meituan",
+  "model": "opencode-go/longcat-2.5",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "power",
+  "command": "matecheck explain --vendor meituan --case power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n- 结论：J1 **不可直接对接**。\n- 针 1 上左侧 `+5V` 与右侧 `+3V3` 直连，按 findings 会**反灌/烧器件**，严重级别为 **BLOCK**。\n- 其余针脚在 JSON 中未判冲突：针 2 为 `GND`-`GND`；针 3、针 4 分别为 `UART1_TX`↔`UART1_RX`、`UART1_RX`↔`UART1_TX` 的收发交叉。\n\n## 2) 为什么\n\n- 根因在针 1：左右两侧处于不同电压域（左 `+5V`、右 `+3V3`），直连被规则判为 `POWER_CONFLICT`，`conflict=true`、`severity=BLOCK`。\n- 4 个被比较针脚中，只有针 1 标记 `conflict=true`；针 2、3、4 均为 `conflict=false`。因此否决项来自针 1 的电源冲突，而非 UART 接线关系。\n\n## 3) 怎么改\n\n- 按 JSON 建议：针 1 **断开或改接**，两侧电压域必须独立；在改接完成前不要直接对接 J1。\n- 针 2 共地与针 3/4 的 UART 交叉在 JSON 中无冲突，可维持现状。\n- 具体改接拓扑与实现方式在事实中未给出，**信息不足，需人工确认**；确认后需复核整条链路的电压域一致性。",
+  "ungrounded_numbers": [],
+  "pass": true
+}
