@@ -114,6 +114,34 @@ def test_direction_tokens_cover_real_names() -> None:
     assert mate_mod.direction("VBUS") is None
 
 
+def test_every_finding_has_actionable_suggestion(tmp_path: Path) -> None:
+    """每条结论都必须带"怎么改"，不能只报问题。"""
+    cases = [
+        (GOOD_L, [("1", "+3V3", "VIN")] + GOOD_R[1:]),          # POWER_CONFLICT
+        (GOOD_L, [("1", "GND", "GND")] + GOOD_R[1:]),            # POWER_TO_GROUND
+        (GOOD_L, [("1", "+5V", "A"), ("2", "GND", "B"), ("3", "UART3_TX", "C"), ("4", "UART1_RX", "D")]),
+        ([("1", "USB_DP", "A"), ("2", "USB_DM", "B")], [("1", "USB_DM", "A"), ("2", "USB_DP", "B")]),
+    ]
+    for left_pins, right_pins in cases:
+        left, right = _pair(tmp_path, left_pins, right_pins)
+        report = mate_mod.mate(left, right)
+        for f in report.findings:
+            assert f.suggestion, f"{f.rule} 缺少改法"
+            assert f.message
+
+
+def test_warn_only_verdict_is_not_blocking(tmp_path: Path) -> None:
+    """只有提示级问题时，判定不能是"不可直接对接"。"""
+    left, right = _pair(
+        tmp_path,
+        [("1", "+5V", "A"), ("2", "GND", "B"), ("3", "STATUS_LED", "C")],
+        [("1", "+5V", "A"), ("2", "GND", "B"), ("3", "", "C")],
+    )
+    report = mate_mod.mate(left, right)
+    assert {f.rule for f in report.findings} == {"OPEN_PIN"}
+    assert report.verdict == "可以对接，但有风险"
+
+
 def test_diff_polarity(tmp_path: Path) -> None:
     left, right = _pair(
         tmp_path,
