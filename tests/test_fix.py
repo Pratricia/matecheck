@@ -76,6 +76,21 @@ def test_walk_reports_unfixed_when_verify_fails(tmp_path: Path) -> None:
     assert "还没修好" in "\n".join(said)
 
 
+def test_signal_bridge_verifies_by_resistance_not_voltage(tmp_path: Path) -> None:
+    fault = L.Fault("主板", ["3", "4"], None, "BRIDGE", "确定", ["两针 0.3 Ω"])
+    plan = F.build_plans(L.Diagnosis(faults=[fault]), _report(tmp_path))[0]
+    assert plan.expected is None
+    said: list[str] = []
+    calls: list[str] = []
+
+    def ask(prompt: str) -> str:
+        calls.append(prompt)
+        return "2e6"
+
+    assert F.walk([plan], "J1", ask=ask, say=said.append) == "已修复"
+    assert len(calls) == 1  # 只问电阻，不额外问电压
+
+
 def test_render_has_checkpoints_and_final_verify(tmp_path: Path) -> None:
     plan = F.build_plans(L.Diagnosis(faults=[_short_fault()]), _report(tmp_path))
     text = F.render_plans(plan, "主板", "底板", "J1")

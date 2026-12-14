@@ -339,16 +339,25 @@ def walk(
         if solved:
             fixed.append(idx)
 
-        # 不管走没走完，最后都回到原针复验
+        # 最后回到原针复验；没有电压判据的（信号连锡）以步骤读数为准
+        if plan.expected is None:
+            say("")
+            say("这处没有电压判据：以最后一步的电阻读数为准。")
+            if solved:
+                say("  这处已修复。")
+            else:
+                say("  还没确认修好：回到第 1 步，或换下一个候选。")
+            continue
+
         say("")
-        target = f"{plan.expected:g} V" if plan.expected is not None else "设计值"
+        target = f"{plan.expected:g} V"
         say(f"复验：量 {connector} {pins}的电压（V），应回到 {target}")
         raw = ask("  读数（回车跳过）：")
         raw = (raw or "").strip()
         if raw:
             try:
                 value = float(raw)
-                good = plan.expected is None or abs(value - plan.expected) <= max(0.25, plan.expected * 0.05)
+                good = abs(value - plan.expected) <= max(0.25, plan.expected * 0.05)
                 if good:
                     if solved:
                         say("  这处已修复。")
