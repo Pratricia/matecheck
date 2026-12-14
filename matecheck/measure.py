@@ -83,6 +83,18 @@ def render(table: MeasureTable) -> str:
     out = [f"# 接插件在位测量表：{table.connector}", ""]
     out.append(f"板卡：{table.left} ↔ {table.right}")
     out.append("")
+    out.append("> 怎么用：插着板子量，不用拆。**先测电源针**（确认 5V/3.3V 到没到），再测地，最后测信号。")
+    out.append("")
+
+    order = {"电源": 0, "地": 1, "信号": 2, "未连接": 3}
+    from .spec import classify
+
+    ranked = sorted(table.rows, key=lambda r: order.get(classify(r.left_net or r.right_net), 9))
+    first = [r.pin for r in ranked if classify(r.left_net or r.right_net) in ("电源", "地")][:3]
+    if first:
+        out.append(f"**建议先测这几针**：{'、'.join('第 ' + p + ' 针' for p in first)}")
+        out.append("")
+
     out.append("| 针 | 左 | 右 | 期望值 | 测量方法 |")
     out.append("|---:|---|---|---|---|")
     for r in table.rows:

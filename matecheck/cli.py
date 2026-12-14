@@ -91,7 +91,7 @@ def cmd_mate(args: argparse.Namespace) -> int:
         right = project.load(Path(args.right))
         report = mate_mod.mate(left, right, args.connector)
 
-    text = mate_mod.render(report)
+    text = mate_mod.render_guide(report) if not getattr(args, "table", False) else mate_mod.render(report)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
         print(f"已写入 {args.out}：{report.verdict}")
@@ -186,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     p_mate.add_argument("right", nargs="?", help="对板工程目录（用 --boards 时可省略）")
     p_mate.add_argument("--boards", help="同一工程内的两块板，逗号分隔，如 \"Board1,Board2\"")
     p_mate.add_argument("--connector", "-c", help="连接器位号，如 J1")
+    p_mate.add_argument("--table", action="store_true", help="输出原始冲突表（默认输出排查指引）")
     p_mate.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_mate.set_defaults(func=cmd_mate)
 

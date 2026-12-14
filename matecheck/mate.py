@@ -217,6 +217,87 @@ def mate_specs(
     return report
 
 
+_SEVERITY_ORDER = {
+    "POWER_TO_GROUND": 0,
+    "POWER_CONFLICT": 1,
+    "POWER_TO_SIGNAL": 2,
+    "PIN_COUNT": 3,
+    "DIRECTION": 4,
+    "DIFF_POLARITY": 5,
+    "OPEN_PIN": 6,
+}
+
+
+def _ordered(report: MateReport) -> list[Finding]:
+    return sorted(report.findings, key=lambda f: (_SEVERITY_ORDER.get(f.rule, 9), f.pin))
+
+
+def _pin_label(pin: str) -> str:
+    return f"第 {pin} 针" if pin.isdigit() else f"{pin} 针"
+
+
+def render_guide(report: MateReport) -> str:
+    """面向人的排查指引：先结论，再第一步，再按顺序处理。"""
+    findings = _ordered(report)
+    blocking = [f for f in findings if f.severity == "BLOCK"]
+    warnings = [f for f in findings if f.severity != "BLOCK"]
+
+    out = [f"# 对接检查：{report.left} ↔ {report.right}", ""]
+    out.append(f"连接器 **{report.connector}**，共比对 {report.pins_compared} 针。")
+    out.append("")
+    out.append(f"## 结论：{report.verdict}")
+    if findings:
+        parts = []
+        if blocking:
+            parts.append(f"**{len(blocking)} 处会在上电时出问题**，必须先处理")
+        if warnings:
+            parts.append(f"{len(warnings)} 处属于提示项，可稍后处理")
+        out.append("")
+        out.append("；".join(parts) + "。")
+    out.append("")
+
+    if not findings:
+        out.append("未发现冲突，可以按这份针表接线。")
+        if report.notes:
+            out += ["", "备注："] + [f"- {n}" for n in report.notes]
+        return "\n".join(out)
+
+    out.append("## 第一步做什么")
+    out.append("")
+    first = blocking[0] if blocking else warnings[0]
+    if first.severity == "BLOCK":
+        out.append("**先断电**，再动手改线——带电改针可能直接烧器件。")
+        out.append("")
+    out.append(f"处理 **{report.connector} 的{_pin_label(first.pin)}**：{first.message}")
+    out.append("")
+    out.append(f"- 怎么改：{first.suggestion}")
+    out.append(f"- 改完怎么验：重新跑一次对接检查，{_pin_label(first.pin)}不再出现在问题列表里")
+    out.append("")
+
+    out.append("## 按顺序处理")
+    for idx, f in enumerate(findings, 1):
+        tag = "会烧/短路" if f.rule in ("POWER_TO_GROUND", "POWER_CONFLICT", "POWER_TO_SIGNAL") else (
+            "不通" if f.rule in ("DIRECTION", "DIFF_POLARITY", "PIN_COUNT") else "提示"
+        )
+        out.append("")
+        out.append(f"### {idx}. {_pin_label(f.pin)} · {tag}（{f.rule}）")
+        out.append(f"- 现状：左侧 `{f.left or '—'}` ↔ 右侧 `{f.right or '—'}`")
+        out.append(f"- 后果：{f.message.split('：', 1)[-1]}")
+        out.append(f"- 怎么改：{f.suggestion}")
+        out.append(f"- 怎么验：复跑后{_pin_label(f.pin)}应不再报 {f.rule}")
+
+    out.append("")
+    out.append("## 处理完之后")
+    out.append("")
+    out.append("1. 再跑一次 `matecheck mate`，确认判定变为「通过」")
+    out.append("2. 用 `matecheck measure` 生成在位测量表，逐针核对实际电压")
+    out.append("3. 上电时先用限流电源，观察空载电流是否异常")
+
+    if report.notes:
+        out += ["", "## 解析备注", ""] + [f"- {n}" for n in report.notes]
+    return "\n".join(out)
+
+
 def render(report: MateReport) -> str:
     out = [f"# 对接检查：{report.left} ↔ {report.right}", ""]
     out.append(f"连接器：{report.connector}  比对针数：{report.pins_compared}")
