@@ -1,0 +1,14 @@
+{
+  "vendor": "deepseek",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "backend": "host",
+  "date": "2026-12-14",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor deepseek --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n按给定事实，`bad_power_main`(左) 与 `bad_power_base`(右) 通过连接器 `J1` 对接的结论是:**不可直接对接**。\n\n- 已比对 4 个针脚，其中 **针 1 存在冲突**，级别为 **BLOCK**。\n- 一旦按现状插上：左板 `+5V` 与右板 `+3V3` 直接连通，会造成反灌/烧器件(事实中明确写明)。\n- 针 2 两侧均为 `GND`，无冲突。\n- 针 3、针 4 是 `UART1_TX`↔`UART1_RX` 的交叉接法，事实标记为无冲突。\n\n## 2) 为什么\n\n- 唯一阻断项来自 `findings` 中的 `POWER_CONFLICT`：针 1 把两个不同电压域的电源网络(`+5V` 与 `+3V3`)连在同一个针位上。两个电压域没有隔离，电流会从高电压侧灌入低电压侧，属于电源域冲突，而非信号电平问题。\n- 其余 3 针在事实中 `conflict` 均为 `false`，未给出任何阻断理由；UART 的 TX/RX 交叉是正常的对接形态，不构成冲突。\n\n## 3) 怎么改\n\n- **必须先处理针 1**：按建议断开或改接，使两侧电压域相互独立；在针 1 处理完成前，不要对接 `J1`。\n- 针 2/3/4 按事实无需改动，可直接沿用现有定义。\n- 需要确认但事实未提供的信息(信息不足，需人工确认)：\n  - 针 1 改接的具体方案(改到哪个针、是否需要电平转换或隔离器件)——事实未给出；\n  - 交叉后的 UART 电平是否匹配——事实只标记了 `conflict: false`，未给出电平参数；\n  - 连接器 `J1` 的针数是否就是 4 针——事实只说明\"已比对 4 针\"。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

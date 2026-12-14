@@ -315,6 +315,8 @@ def render_guide(report: MateReport) -> str:
 
     if not findings:
         out.append("未发现冲突，可以按这份针表接线。")
+        out.append("")
+        out.append("上电前建议再跑一次 `matecheck measure`，先量电源和地，确认电压到了再插信号。")
         if report.notes:
             out += ["", "备注："] + [f"- {n}" for n in report.notes]
         return "\n".join(out)

@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 from matecheck import mate as mate_mod  # noqa: E402
 from matecheck import measure as measure_mod  # noqa: E402
+from matecheck import guide as guide_mod  # noqa: E402
 from matecheck.analyze import doctor  # noqa: E402
 from matecheck.project import load  # noqa: E402
 from matecheck.spec import build_specs, render_markdown  # noqa: E402
@@ -74,6 +75,21 @@ def check(path: Path) -> dict:
         row["features"]["mate"] = None
         row["features"]["measure"] = None
 
+    # 上手指引：要么给出可照抄的命令，要么明说读不到、不假装成功
+    try:
+        text = guide_mod.render(path, specs, [])
+        if specs:
+            row["features"]["guide"] = (
+                any(s.designator in text for s in specs)
+                and "怎么算过" in text
+                and "matecheck mate" in text
+            )
+        else:
+            row["features"]["guide"] = "没有可用的连接器" in text and "matecheck mate" not in text
+    except Exception as exc:
+        row["features"]["guide"] = False
+        row["errors"].append(f"guide: {exc}"[:120])
+
     row["seconds"] = round(time.time() - t0, 2)
     row["ok"] = all(v is not False for v in row["features"].values())
     return row
@@ -120,15 +136,16 @@ def render(rows: list[dict]) -> str:
     scored = [r for r in rows if not r.get("skipped")]
     skipped = [r for r in rows if r.get("skipped")]
     total = len(scored)
-    names = ["doctor", "spec", "mate", "measure"]
+    names = ["doctor", "spec", "mate", "measure", "guide"]
     lines = [
         "# 功能验收（按最初设计逐项）",
         "",
-        "对每个真实工程跑 `doctor / spec / mate / measure`，并校验输出自洽：",
+        "对每个真实工程跑 `doctor / spec / mate / measure / guide`，并校验输出自洽：",
         "",
         "- **spec**：每个连接器一节，表格行数 = 该工程连接器针数之和",
         "- **mate**：工程与自身对拍必须判「通过」，且无任何 finding",
         "- **measure**：测量表行数 = 该连接器针数，每行都有期望值与测量方法",
+        "- **guide**：给出可照抄的命令与「怎么算过」；读不到连接器时明说，不给对接命令",
         "",
         f"工程总数：**{len(rows)}**（非 folder 清单跳过 {len(skipped)}）",
         f"参与评估：**{total}**",

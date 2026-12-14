@@ -121,6 +121,11 @@ def analyze_project(d: Path) -> dict | None:
 
 def main() -> int:
     jobs = 10
+    if "--render-only" in sys.argv:
+        rows = json.loads((ROOT / "corpus" / "rules.json").read_text(encoding="utf-8"))
+        (ROOT / "docs" / "RULES.md").write_text(render(rows), encoding="utf-8")
+        print(f"已用 corpus/rules.json 重写 docs/RULES.md（{len(rows)} 个工程）")
+        return 0
     for a in sys.argv[1:]:
         if a.startswith("--jobs"):
             jobs = int(a.split("=")[-1]) if "=" in a else jobs
@@ -147,12 +152,17 @@ def main() -> int:
 
 def render(rows: list[dict]) -> str:
     rules = ["POWER_CONFLICT", "POWER_TO_GROUND", "POWER_TO_SIGNAL", "DIRECTION", "DIFF_POLARITY", "OPEN_PIN"]
+    clean = sum(1 for r in rows if r["clean"] == "通过")
     lines = [
         "# 规则级验证：单处注入与多处叠加",
         "",
         "每个工程都用**它自己的真实针表**造对板：先验证无错时判「通过」，再逐条注入、最后叠加 2–3 处。",
         "",
-        f"参与工程：**{len(rows)}**",
+        "注入方式贴近真实改错：错位针换成对板上**真实存在的另一个网络**（差分极性换成该对的反极性网络），"
+        "不是凭空造名，所以测的是接错，不是改名。",
+        "",
+        f"- 参与工程：**{len(rows)}**，合计 **{sum(r['pins'] for r in rows)}** 针",
+        f"- 无错自对拍判「通过」：**{clean}/{len(rows)}**",
         "",
         "## 单处注入（逐规则）",
         "",

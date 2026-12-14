@@ -1,0 +1,14 @@
+{
+  "vendor": "zhipu",
+  "model": "opencode-go/glm-5.4",
+  "backend": "host",
+  "date": "2026-12-14",
+  "case": "bad_power",
+  "command": "matecheck explain --vendor zhipu --case bad_power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1) 会怎样\n\nJ1 **不可直接对接**。按现状对接，针 1 会把 `bad_power_main` 侧的 `+5V` 和 `bad_power_base` 侧的 `+3V3` 直连，造成反灌、烧器件。这个问题严重度为 BLOCK。\n\n比对共覆盖 4 个针脚，针 2、3、4 未报冲突。\n\n### 2) 为什么\n\n| 针 | 左侧 `bad_power_main` | 右侧 `bad_power_base` | 冲突 |\n|---|---|---|---|\n| 1 | `+5V` | `+3V3` | 是 |\n| 2 | `GND` | `GND` | 否 |\n| 3 | `UART1_TX` | `UART1_RX` | 否 |\n| 4 | `UART1_RX` | `UART1_TX` | 否 |\n\n- **针 1**：命中 `POWER_CONFLICT` 规则。`+5V` 和 `+3V3` 属于两个不同的电压域，经针 1 连成同一个节点后，`+5V` 一侧会向 `+3V3` 一侧灌电流，也就是\"反灌\"，进而烧器件，因此判为 BLOCK。\n- **针 2**：两侧都是 `GND`，网络一致。\n- **针 3、4**：一侧的 `UART1_TX` 接另一侧的 `UART1_RX`，`UART1_RX` 接 `UART1_TX`，比对未报冲突。\n\n事实里没有给出 `UART1_TX`、`UART1_RX` 的信号电平属于哪个电压域，这两针的电平是否兼容无法判断。信息不足，需人工确认。\n\n### 3) 怎么改\n\n- **针 1**：按事实中的建议\"断开或改接，两侧电压域必须独立\"处理。也就是断开针 1，或者改接，使 `+5V` 和 `+3V3` 不再经 J1 连通。\n- **断开还是改接**：这取决于两侧是否需要通过 J1 供电，事实里没有这方面的信息。信息不足，需人工确认。\n- **改后复查**：重新比对 J1，确认针 1 不再报 `POWER_CONFLICT`。",
+  "ungrounded_numbers": [],
+  "pass": true
+}
