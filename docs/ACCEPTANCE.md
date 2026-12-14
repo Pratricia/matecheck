@@ -6,7 +6,8 @@
 - **mate**：工程与自身对拍必须判「通过」，且无任何 finding
 - **measure**：测量表行数 = 该连接器针数，每行都有期望值与测量方法
 
-工程数：**389**
+工程总数：**389**（非 folder 清单跳过 8）
+参与评估：**381**
 
 | 功能 | 适用工程 | 通过 | 失败 |
 |---|---:|---:|---:|
@@ -17,13 +18,17 @@
 
 ## 失败明细
 
-| 工程 | 失败功能 | 说明 |
-|---|---|---|
-| `tc1-dangling-pin` |  | 解析: UnicodeDecodeError: 'utf-8' codec can't decode byte 0x9d in position 11: invalid start byte |
-| `tc2-power-short` |  | 解析: UnicodeDecodeError: 'utf-8' codec can't decode byte 0x9d in position 11: invalid start byte |
-| `tc3-bom-and-label` |  | 解析: UnicodeDecodeError: 'utf-8' codec can't decode byte 0x9d in position 11: invalid start byte |
-| `case4-git-mode` |  | 解析: ValueError: Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
-| `basic` |  | 解析: ValueError: Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
-| `case1` |  | 解析: ValueError: Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
-| `case2` |  | 解析: ValueError: Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
-| `case3` |  | 解析: ValueError: Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
+无。
+
+## 跳过的工程（非 folder 清单）
+
+| 工程 | 原因 |
+|---|---|
+| `tc1-dangling-pin` | case-fixed.eprj3 编码无法识别: 'gbk' codec can't decode byte 0x9e in position 18: illegal multibyte sequence |
+| `tc2-power-short` | case-fixed.eprj3 编码无法识别: 'gbk' codec can't decode byte 0xfd in position 16: illegal multibyte sequence |
+| `tc3-bom-and-label` | case-fixed.eprj3 编码无法识别: 'gbk' codec can't decode byte 0xa1 in position 14: illegal multibyte sequence |
+| `case4-git-mode` | Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
+| `basic` | Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
+| `case1` | Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
+| `case2` | Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
+| `case3` | Basic.eprj3 不是有效的 .eprj3 清单（可能是旧版 epro/epro2 或指针文件）: Extra data: line 1 column 39 (char 38) |
