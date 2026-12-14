@@ -1,0 +1,14 @@
+{
+  "vendor": "anthropic",
+  "model": "opencode-go/claude-haiku-5-5",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "pass",
+  "command": "matecheck explain --vendor anthropic --case pass",
+  "prompt_sha256": "8391c65b8d6e76eeb4d8a134cb6c8fbf803e8473738c0cc414a3426f62213e4b",
+  "verdict": "通过",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "**1) 会怎样**\n按事实，J1 比对 4 个脚，无冲突，结论为“通过”，findings 为空。当前没有需要修改的问题。\n\n**2) 为什么**\n- 1 脚（+5V）和 2 脚（GND）两侧网络名一致。\n- 3 脚和 4 脚两侧网络名互换：good_main 的 3 脚是 UART1_TX、4 脚是 UART1_RX；good_base 的 3 脚是 UART1_RX、4 脚是 UART1_TX。如果两板按脚号一一对插，主板 TX 接从板 RX，主板 RX 接从板 TX，这是串口的正常交叉连接，因此判定通过与事实一致。\n- 事实中没有说明两板是否按脚号一一对插，也没有说明 3/4 脚互换是否为有意设计。因此“通过”的结论依赖这个前提，信息不足，需人工确认。\n\n**3) 怎么改**\n- 当前事实下不需要修改。\n- 请人工确认：两板是否按 J1 脚号一一对插；3/4 脚的 TX/RX 互换是否为设计意图。确认后即可关闭此项。\n- 如果两板并非直接对插，或互换是无意的，则需要重新检查这两个脚的连接关系。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

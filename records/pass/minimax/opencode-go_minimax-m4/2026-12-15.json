@@ -1,0 +1,14 @@
+{
+  "vendor": "minimax",
+  "model": "opencode-go/minimax-m4",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "pass",
+  "command": "matecheck explain --vendor minimax --case pass",
+  "prompt_sha256": "8391c65b8d6e76eeb4d8a134cb6c8fbf803e8473738c0cc414a3426f62213e4b",
+  "verdict": "通过",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n按给定事实，`good_main` 与 `good_base` 在连接器 `J1` 上的比对结论为 **通过**：共比对 4 个引脚，全部未标记冲突，`findings` 为空，本次比对未发现问题。\n\n## 2) 为什么\n\n| 引脚 | left（good_main） | right（good_base） | conflict |\n|---|---|---|---|\n| 1 | +5V | +5V | false |\n| 2 | GND | GND | false |\n| 3 | UART1_TX | UART1_RX | false |\n| 4 | UART1_RX | UART1_TX | false |\n\n- 1、2 脚为电源和地，左右网络名一致，标记为无冲突。\n- 3、4 脚是 UART1 的 TX/RX 交叉连接（左 TX 对右 RX、左 RX 对右 TX），事实中同样标记为无冲突。\n- 4 个引脚的 `conflict` 均为 `false`，且 `findings` 为空，因此 `verdict` 为“通过”。\n\n## 3) 怎么改\n\n依据现有事实，无需修改。\n\n事实中未说明 3、4 脚的 TX/RX 交叉是否为设计预期，也未包含 J1 以外的其他连接信息；这两点信息不足，需人工确认。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

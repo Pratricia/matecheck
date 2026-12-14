@@ -1,0 +1,14 @@
+{
+  "vendor": "stepfun",
+  "model": "opencode-go/step-5",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "pass",
+  "command": "matecheck explain --vendor stepfun --case pass",
+  "prompt_sha256": "8391c65b8d6e76eeb4d8a134cb6c8fbf803e8473738c0cc414a3426f62213e4b",
+  "verdict": "通过",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1) 会怎样\n`good_main` 与 `good_base` 通过 `J1` 的连接**通过评审**。已比对 4 个引脚，均无网络冲突。\n\n### 2) 为什么\n- 引脚 1：两侧均为 `+5V`，一致。\n- 引脚 2：两侧均为 `GND`，一致。\n- 引脚 3：`UART1_TX` 对 `UART1_RX`，无冲突。\n- 引脚 4：`UART1_RX` 对 `UART1_TX`，无冲突。\n\n### 3) 怎么改\n当前事实中 `findings` 为空，**无需修改**。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

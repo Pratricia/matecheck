@@ -1,0 +1,14 @@
+{
+  "vendor": "zhipu",
+  "model": "opencode-go/glm-5.4",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "pass",
+  "command": "matecheck explain --vendor zhipu --case pass",
+  "prompt_sha256": "8391c65b8d6e76eeb4d8a134cb6c8fbf803e8473738c0cc414a3426f62213e4b",
+  "verdict": "通过",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n工具比较了连接器 J1 在 good_main（左）和 good_base（右）之间的 4 个引脚，判定为“通过”，没有引脚被标记冲突，findings 为空。\n\n| 引脚 | good_main 网络 | good_base 网络 | 两侧网络名 |\n|---|---|---|---|\n| 1 | +5V | +5V | 相同 |\n| 2 | GND | GND | 相同 |\n| 3 | UART1_TX | UART1_RX | 不同 |\n| 4 | UART1_RX | UART1_TX | 不同 |\n\n引脚 1、2 两侧接的是同名网络。\n\n引脚 3、4 两侧网络名不同，并且是交叉的：good_main 的 UART1_TX 接到 good_base 的 UART1_RX，good_main 的 UART1_RX 接到 good_base 的 UART1_TX。\n\n这个交叉是否符合设计意图：信息不足，需人工确认。\n\n## 2) 为什么\n\n- **判定为“通过”的原因**：4 个引脚的 conflict 都是 false，且 findings 为空。\n- **引脚 1、2**：两侧网络名相同，没有差异。\n- **引脚 3、4**：两侧网络名不同，工具同样标为无冲突。JSON 没有给出判定规则，无法区分这是工具有意允许 TX 与 RX 对接，还是工具不检查名称不同的情况。信息不足，需人工确认。\n- **比较范围**：JSON 只说明比较了 4 个引脚，没有给出 J1 的总引脚数，无法确认是否还有引脚未参与比较。信息不足，需人工确认。\n\n## 3) 怎么改\n\n- **引脚 1、2**：按现有事实不需要改动。\n- **引脚 3、4**：现有事实不足以决定是否要改，需要先做两项人工确认：\n  1. 两侧 UART1_TX、UART1_RX 的命名含义是否一致，即 TX 是否在两侧都表示本板发出的信号。\n  2. 工具对“一侧 TX 接另一侧 RX”是否有明确的允许规则；如果没有，应让这类名称不同的引脚被标出来，而不是直接通过。\n- **确认后的处理**：\n  - 如果两侧命名含义一致，引脚 3、4 现在就是一侧的 TX 接另一侧的 RX，不需要改动。\n  - 如果两侧命名含义不一致，需要调整引脚 3、4 在其中一侧的连接。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

@@ -30,6 +30,7 @@ MateCheck 不让人自己分析：它给出测点，人照着量电压/电阻，
 | P3 | **分步修复**：一处一处来，每步测什么、通过/不通过怎么办，复验通过才算修好 | ✅ 核心闭环 |
 | P4 | **在位测量表**：插着板子不拆，每一针该是多少伏、用什么表测 | ✅ |
 | P5 | **上手指引**：先做什么、命令是什么、看什么、怎么算过 | ✅ |
+| P6 | **HTML 报告**：测点表 / 分区结论 / 修复流程，单文件离线、可打印 | ✅ |
 
 ### 闭环怎么走
 
@@ -103,12 +104,14 @@ matecheck measure path/to/main path/to/base --connector J1 --out measure.md
 # 故障分区：先给测点，再拿读数换结论
 matecheck locate path/to/main path/to/base --connector J1
 matecheck locate path/to/main path/to/base --connector J1 --values readings.csv --out locate.md
+matecheck locate path/to/main path/to/base --connector J1 --values readings.csv --html locate.html --open
 
 # 一问一答：工具问一项，人测一项
 matecheck locate path/to/main path/to/base --connector J1 --ask
 
 # 分步修复：给修复流程；加 --ask 就一边问读数一边带你修
 matecheck fix path/to/main path/to/base --connector J1 --values readings.csv -o fix.md
+matecheck fix path/to/main path/to/base --connector J1 --values readings.csv --html fix.html
 matecheck fix path/to/main path/to/base --connector J1 --ask
 
 # 模型解释（只解释引擎结论，禁止自算数字）
@@ -117,9 +120,21 @@ matecheck explain path/to/main path/to/base -v deepseek --case bad_power -o reco
 # 多厂商矩阵（同一组样例）
 matecheck matrix path/to/main path/to/base --vendors deepseek,zhipu -o records
 
+# 三条样例 × 全部厂商（通过 / 单故障 / 多故障）
+python tools/model_matrix.py
+
+# 一条命令生成演示材料（spec / mate / 测点表 / 分区 / 修复，全 HTML）
+python tools/demo.py
+
+# 实板测点包：可打印测点表 + 空白读数 CSV + 安全步骤
+python tools/bench.py fixtures/bench_main fixtures/bench_base -c J1 -o bench_out
+
 # MCP 服务（stdio）
 matecheck mcp
 ```
+
+`locate` / `fix` 加 `--html` 会额外生成**单文件 HTML**：不联网、无 CDN、可直接打印；加 `--open` 自动用浏览器打开。
+`python tools/demo.py` 生成的 `demo/index.html` 是 6 份材料的入口（仓库里已带一份）。
 
 `mate` 默认输出**排查指引**：结论 → 第一步做什么（含"先断电"）→ 按顺序处理（每条带现状/后果/怎么改/怎么验）→ 处理完之后。
 要看原始冲突表加 `--table`。`measure` 会先给"建议先测哪几针"（只列电源与地），`spec` 会说明网络与引脚名谁优先。

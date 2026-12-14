@@ -1,0 +1,15 @@
+# 示例：两块板各有一处对地短路（+5V 在对板、+3V3 在主板）
+# 用法：matecheck locate fixtures/bench_main fixtures/bench_base -c J1 --values fixtures/readings-multi.csv --html out.html
+pins,condition,kind,value
+1,both,V,0.4
+2,both,V,0
+3,both,V,0.2
+4,both,V,0
+1+2,left,R,12000
+1+2,right,R,0.2
+3+4,left,R,0.2
+3+4,right,R,12000
+1,left,V,0
+1,right,V,5
+3,left,V,3.3
+3,right,V,0

@@ -6,10 +6,11 @@
 
 ```powershell
 python -m pip install -e .
+python tools/demo.py        # 先生成 demo/index.html 等 6 份材料
 $env:PYTEST_DISABLE_PLUGIN_AUTOLOAD="1"   # 本机 pytest 插件冲突时
 ```
 
-所有命令都把输出写到文件再打开，避免控制台中文乱码。
+所有命令都把输出写到文件再打开，避免控制台中文乱码；HTML 报告直接全屏，镜头里更清楚。
 
 ---
 
@@ -77,22 +78,23 @@ matecheck locate 主板工程 底板工程 -c J1 --ask
 > 人只负责量：工具问一项，人测一项、报一项。读数够了，工具就直接给结论。
 
 ```powershell
-matecheck locate 主板工程 底板工程 -c J1 --values readings.csv -o locate.md
+matecheck locate 主板工程 底板工程 -c J1 --values readings.csv --html demo/locate.html --open
 ```
 
-**画面**：`locate.md` 的结论与依据。
+**画面**：浏览器里的 `locate.html`：结论徽标、故障卡、证据、读数明细、引脚分布（红框是故障针）。
 
 **旁白**：
-> **故障在底板，第 1 针对地短路**。如果是两块板各有问题，它会分别列出来，并说明共几处。
+> 人只负责量电压和电阻，把读数交回来，工具直接给结论：**故障在底板，第 1 针对地短路**。
+> 如果是两块板各有问题，它会分别列出来，并说明共几处。
 > 读数不够时不会硬猜，而是告诉你还要测哪一项。
 
 ## 1:55–2:15 分步修复（P3）——带着你改到好
 
 ```powershell
-matecheck fix 主板工程 底板工程 -c J1 --values readings.csv -o fix.md
+matecheck fix 主板工程 底板工程 -c J1 --values readings.csv --html demo/fix.html --open
 ```
 
-**画面**：`fix.md` 的步骤清单：拆哪件、量什么、通过/不通过怎么办。
+**画面**：`fix.html` 的步骤清单：拆哪件、量什么、通过/不通过怎么办。
 
 **旁白**：
 > 定位只是开始。它给出有序的修复步骤：先看连锡，再按"电容→电阻→二极管→电感→芯片→连接器"逐个断开，
@@ -112,14 +114,14 @@ matecheck fix 主板工程 底板工程 -c J1 --ask
 ## 2:15–2:30 模型解释 + 多厂商
 
 ```powershell
-matecheck matrix 主板工程 底板工程 -o records
+python tools/model_matrix.py
 ```
 
-**画面**：`docs/MODEL-MATRIX.md`，10 行"通过"。
+**画面**：`docs/MODEL-MATRIX.md`：3 个样例 × 10 家。
 
 **旁白**：
 > 解释层交给模型，但模型不许自己算数字：输出里任何数字都必须能在引擎事实里找到，否则判不通过。
-> 同一组样例跑了 10 家厂商，全部通过，记录在仓库里。
+> 通过、单故障、多故障三条样例，10 家厂商全部通过，记录在仓库里。
 
 ## 2:30–2:45 规则验证与限制
 

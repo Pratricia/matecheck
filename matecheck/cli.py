@@ -134,6 +134,11 @@ def cmd_locate(args: argparse.Namespace) -> int:
     right = project.load(Path(args.right))
     report = mate_mod.mate(left, right, args.connector)
 
+    diag = None
+    readings: list = []
+    probes: list = []
+    design: list = []
+
     if args.ask:
         diag = locate_mod.interact(
             report, spec.net_index(left), spec.net_index(right)
@@ -152,10 +157,30 @@ def cmd_locate(args: argparse.Namespace) -> int:
         out = locate_mod.render(diag, report.left, report.right, report.connector)
         ok = not diag.next_probes
     else:
-        out = locate_mod.render_plan(
-            report, locate_mod.plan(report), locate_mod.design_notes(report)
-        )
+        probes = locate_mod.plan(report)
+        design = locate_mod.design_notes(report)
+        out = locate_mod.render_plan(report, probes, design)
         ok = True
+
+    if args.html:
+        from . import html as html_mod
+
+        if diag is not None:
+            page = html_mod.render_diagnosis(
+                diag, report, readings, report.left, report.right
+            )
+        else:
+            page = html_mod.render_plan(report, probes, design, report.left, report.right)
+        target = Path(args.html)
+        target.write_text(page, encoding="utf-8")
+        print(f"已写入 {target}")
+        if args.open:
+            import webbrowser
+
+            webbrowser.open(target.resolve().as_uri())
+        if not args.out:
+            print(f"结论：{diag.verdict if diag else '测点表'}")
+            return 0 if ok else 1
 
     if args.out:
         Path(args.out).write_text(out, encoding="utf-8")
@@ -197,6 +222,20 @@ def cmd_fix(args: argparse.Namespace) -> int:
     if args.ask:
         result = fix_mod.walk(plans, report.connector)
         return 0 if result == "已修复" else 1
+
+    if args.html:
+        from . import html as html_mod
+
+        page = html_mod.render_fix(plans, report.left, report.right, report.connector)
+        target = Path(args.html)
+        target.write_text(page, encoding="utf-8")
+        print(f"已写入 {target}（{len(plans)} 处）")
+        if args.open:
+            import webbrowser
+
+            webbrowser.open(target.resolve().as_uri())
+        if not args.out:
+            return 0
 
     out = fix_mod.render_plans(plans, report.left, report.right, report.connector)
     if args.out:
@@ -310,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
     p_locate.add_argument("--connector", "-c", help="连接器位号，如 J1")
     p_locate.add_argument("--values", "-v", help="实测读数 CSV（pins,condition,kind,value）")
     p_locate.add_argument("--ask", action="store_true", help="一问一答：按提示逐项输入读数")
+    p_locate.add_argument("--html", help="额外生成单文件 HTML 报告")
+    p_locate.add_argument("--open", action="store_true", help="生成 HTML 后用浏览器打开")
     p_locate.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_locate.set_defaults(func=cmd_locate)
 
@@ -319,6 +360,8 @@ def main(argv: list[str] | None = None) -> int:
     p_fix.add_argument("--connector", "-c", help="连接器位号，如 J1")
     p_fix.add_argument("--values", "-v", help="实测读数 CSV；不给就用 --ask 现场问")
     p_fix.add_argument("--ask", action="store_true", help="边走边问：先测后修，每步回报读数")
+    p_fix.add_argument("--html", help="额外生成单文件 HTML 修复流程")
+    p_fix.add_argument("--open", action="store_true", help="生成 HTML 后用浏览器打开")
     p_fix.add_argument("--out", "-o", help="写入 Markdown 文件")
     p_fix.set_defaults(func=cmd_fix)
 

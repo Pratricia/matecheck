@@ -1,0 +1,14 @@
+{
+  "vendor": "deepseek",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "power",
+  "command": "matecheck explain --vendor deepseek --case power",
+  "prompt_sha256": "b35488613e553b8e20817ba16c5fef91dde451b2e7baad52c3f1062a42efea59",
+  "verdict": "不可直接对接",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "## 1) 会怎样\n\n- 左侧 `bad_power_main` 与右侧 `bad_power_base` 通过连接器 `J1` 对接时，结论是 **不可直接对接**。\n- 针 1 存在阻塞级冲突（`POWER_CONFLICT`，`BLOCK`）：左侧 `+5V` 与右侧 `+3V3` 直连，会反灌、烧器件。\n- 本次共比较 4 针：针 2（`GND` 对 `GND`）、针 3（`UART1_TX` 对 `UART1_RX`）、针 4（`UART1_RX` 对 `UART1_TX`）均标记为无冲突。\n\n## 2) 为什么\n\n- 事实中唯一的 finding 指向针 1：`rule = POWER_CONFLICT`、`severity = BLOCK`，两侧网络分别是 `+5V` 与 `+3V3`，说明明确为“针 1：5V 与 3.3V 直连，会反灌/烧器件”。\n- `pins` 中针 1 的 `conflict` 为 `true`，针 2、3、4 的 `conflict` 为 `false`。\n- 除该条 finding 外，事实未给出其他风险项（如电流、保护、时序等）；这方面的信息不足，需人工确认。\n\n## 3) 怎么改\n\n- 针对针 1，按事实建议：**断开或改接，且两侧电压域必须独立**，不得把 `+5V` 与 `+3V3` 直接连通。\n- 针 2、3、4 在当前事实中未标记冲突；是否需要额外处理，事实未提供，**信息不足，需人工确认**。",
+  "ungrounded_numbers": [],
+  "pass": true
+}

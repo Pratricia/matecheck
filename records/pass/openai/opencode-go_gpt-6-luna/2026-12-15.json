@@ -1,0 +1,14 @@
+{
+  "vendor": "openai",
+  "model": "opencode-go/gpt-6-luna",
+  "backend": "host",
+  "date": "2026-12-15",
+  "case": "pass",
+  "command": "matecheck explain --vendor openai --case pass",
+  "prompt_sha256": "8391c65b8d6e76eeb4d8a134cb6c8fbf803e8473738c0cc414a3426f62213e4b",
+  "verdict": "通过",
+  "expected": "结论与引擎一致，且不出现事实之外的数值",
+  "actual": "### 1) 会怎样\n评审结果为通过。J1 的 4 个引脚均无冲突；其中 UART1_TX 与 UART1_RX 在两侧交叉对应。\n\n### 2) 为什么\n事实 JSON 标记 verdict 为“通过”，且所有引脚的 conflict 都是 false，findings 为空。\n\n### 3) 怎么改\n无需修改。",
+  "ungrounded_numbers": [],
+  "pass": true
+}
