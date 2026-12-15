@@ -306,6 +306,13 @@ def cmd_matrix(args: argparse.Namespace) -> int:
     return 0 if all(r.ok for r in rows) else 1
 
 
+def cmd_ui(args: argparse.Namespace) -> int:
+    from . import ui as ui_mod
+
+    ui_mod.serve(port=args.port, open_browser=not args.no_open)
+    return 0
+
+
 def cmd_mcp(args: argparse.Namespace) -> int:
     from . import mcp
 
@@ -391,6 +398,11 @@ def main(argv: list[str] | None = None) -> int:
     p_matrix.add_argument("--case", default="bad_power")
     p_matrix.add_argument("--out-dir", "-o", default="records")
     p_matrix.set_defaults(func=cmd_matrix)
+
+    p_ui = sub.add_parser("ui", help="本地网页工作台：选工程 → 分析 → 实测 → 分步修复")
+    p_ui.add_argument("--port", type=int, default=8765, help="监听端口（默认 8765，被占用会自动换）")
+    p_ui.add_argument("--no-open", action="store_true", help="不自动打开浏览器")
+    p_ui.set_defaults(func=cmd_ui)
 
     p_mcp = sub.add_parser("mcp", help="启动 MCP 服务（stdio）")
     p_mcp.set_defaults(func=cmd_mcp)

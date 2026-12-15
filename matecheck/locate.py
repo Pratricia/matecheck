@@ -274,16 +274,23 @@ def plan(report: MateReport) -> list[Probe]:
 
     probes: list[Probe] = []
     seen: set[str] = set()
+    gnd_asked = 0
     for pin, lnet, rnet, exp in _rail_pins(report, design_pins):
         net = lnet or rnet or ""
+        if exp == 0.0:
+            # 地针逐根量：单根断地只有量到那一根才看得出来；最多问 8 根
+            if gnd_asked >= 8:
+                continue
+            gnd_asked += 1
+            probes.append(
+                Probe((pin,), "both", "V", "确认这根地针确实是 0 V（地针逐根量，单根断地才能看出来）", "0 V")
+            )
+            continue
         if net in seen:
             continue
         seen.add(net)
         extra = f"（该网络共 {counts[net]} 针，测任意一针即可）" if counts[net] > 1 else ""
-        if exp == 0.0:
-            probes.append(Probe((pin,), "both", "V", f"确认地针确实是 0 V{extra}", "0 V"))
-        else:
-            probes.append(Probe((pin,), "both", "V", f"确认这一针有没有电、电压对不对{extra}", f"{exp:g} V"))
+        probes.append(Probe((pin,), "both", "V", f"确认这一针有没有电、电压对不对{extra}", f"{exp:g} V"))
     probes.append(Probe((), "both", "I", "整板总电流，明显偏大说明有短路", "不超过设计值"))
     return probes
 
@@ -353,6 +360,8 @@ def diagnose(
         handled.add(net)
         v = idx.get(_key((pin,), "both", "V"))
         if v is None:
+            if exp == 0.0:
+                continue  # 地针是抽样量的：没量到的地针不追问，也不当故障
             diag.next_probes.append(
                 Probe((pin,), "both", "V", "这一针还没测，先确认实际电压", f"{exp:g} V")
             )

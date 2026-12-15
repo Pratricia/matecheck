@@ -36,8 +36,8 @@ def test_plan_asks_for_rails_not_every_pin(tmp_path: Path) -> None:
     probes = L.plan(report)
     pins = {p.pins for p in probes}
     assert ("1",) in pins and ("3",) in pins
-    assert ("2",) in pins and ("4",) not in pins  # 同一个地网络只测一针
-    assert any("共 2 针" in p.why for p in probes if p.pins == ("2",))
+    # 地针逐根量（单根断地才看得出来）；电源/信号网络只问一次
+    assert ("2",) in pins and ("4",) in pins
     assert ("5",) not in pins  # 信号针没有期望电压，不让人瞎测
     assert any(p.kind == "I" for p in probes)
 
